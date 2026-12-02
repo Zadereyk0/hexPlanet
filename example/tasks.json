@@ -1,0 +1,27 @@
+{
+  "title": "Example app",
+  "done": [
+    { "name": "Project setup", "cat": "Setup" },
+    { "name": "Login screen", "cat": "App" },
+    { "name": "Settings page", "cat": "App" },
+    { "name": "Dark mode", "cat": "App" },
+    { "name": "Save files locally", "cat": "Core" },
+    { "name": "Undo and redo", "cat": "Core" },
+    { "name": "Unit tests for the core", "cat": "Quality" },
+    { "name": "Continuous integration", "cat": "Quality" },
+    { "name": "App icon", "cat": "Design" },
+    { "name": "Onboarding screens", "cat": "Design" },
+    { "name": "Crash reporting", "cat": "Quality" },
+    { "name": "Keyboard shortcuts", "cat": "App" }
+  ],
+  "todo": [
+    { "name": "Fix crash on save", "cat": "Bug", "pri": 1, "prompt": "Let's fix the crash when saving a file with a very long name in Example app. Reproduce it first, then fix it and add a test." },
+    { "name": "Sync between devices", "cat": "Core", "pri": 1, "prompt": "Plan syncing files between devices in Example app: the options, their costs and the simplest one to build first." },
+    { "name": "Store listing text", "cat": "Release", "pri": 1, "prompt": "Write the store listing for Example app: a one-line pitch, a short description and five feature bullets." },
+    { "name": "Screenshots", "cat": "Release", "pri": 2, "prompt": "Help me plan and capture five store screenshots of Example app." },
+    { "name": "Export to PDF", "cat": "Core", "pri": 2, "prompt": "Add export to PDF in Example app, with the page size picked in Settings." },
+    { "name": "Accessibility pass", "cat": "Quality", "pri": 2, "prompt": "Check Example app for accessibility problems (contrast, focus order, screen reader labels) and fix the worst ones." },
+    { "name": "Translations", "cat": "App", "pri": 3, "prompt": "Prepare Example app for translations: move all text into one place and add a second language as a test." },
+    { "name": "Plugin system", "cat": "Core", "pri": 3, "prompt": "Sketch a simple plugin system for Example app before we build anything." }
+  ]
+}
