@@ -139,6 +139,15 @@ function build(count) {
     u = norm([u[0] - d * c[0], u[1] - d * c[1], u[2] - d * c[2]]); const w = cross(c, u);
     const ang = p => Math.atan2(dot(p, w), dot(p, u));
     cell.corners.sort((p, q) => ang(p) - ang(q));
+    // a local frame and size, so the drifting particles ride along on the cell's surface
+    cell.u = u; cell.w = w;
+    cell.r = 0.9 * cell.corners.reduce((s, p) => s + Math.hypot(...sub(p, c)), 0) / cell.corners.length;
+    cell.parts = [];
+    for (let k = 0; k < 4; k++) {
+      const dir = Math.random() * Math.PI * 2, amp = 0.18 + Math.random() * 0.22;
+      cell.parts.push({ a: (Math.random() - 0.5) * 0.7, b: (Math.random() - 0.5) * 0.7, dx: Math.cos(dir) * amp, dy: Math.sin(dir) * amp,
+        sp: 0.22 + Math.random() * 0.25, ph: Math.random() * 6.28, tw: 0.6 + Math.random() * 1.2, s: 0.6 + Math.random() * 0.7 });
+    }
   }
   // done tasks form a green cap from the north pole down; red ones follow, urgent first
   const order = cells.map((c, i) => i).sort((a, b) => cells[b].c[1] - cells[a].c[1]);
@@ -216,6 +225,17 @@ function focusCell(cell) { const c = cell.c; const up = Math.abs(c[1]) < 0.95 ? 
 const Lt = norm([-0.5, 0.6, 0.8]);
 const rgba = (hex, k, a) => { const n = parseInt(hex.slice(1), 16); return "rgba(" + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(x => Math.min(255, Math.round(x * k))).join(",") + "," + a + ")"; };
 function colors(t) { if (!t) return ["#4a4766", "#7a76a0"]; if (t.done) return ["#5fb83a", "#b5ff7a"]; if (t.pri === 1) return ["#ff3b46", "#ff9aa0"]; if (t.pri === 2) return ["#c8484e", "#ff7c82"]; return ["#7a3438", "#c4686d"]; }
+// neon particle sprites: a white-hot core fading out through the colour, drawn additively
+const SPRITES = {};
+function sprite(hex) {
+  if (SPRITES[hex]) return SPRITES[hex];
+  const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.15, rgba(hex, 1, 0.9)); gr.addColorStop(0.45, rgba(hex, 1, 0.22)); gr.addColorStop(1, rgba(hex, 1, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return SPRITES[hex] = c;
+}
+function neon(t) { if (!t) return "#a29cff"; if (t.done) return "#6dffc8"; return "#ff5fa8"; }
+const LS = norm([-0.5, -0.6, 0]);   // the light's direction on screen, for the bevel highlight
 let drawn = [], hoverCell = null, drag = null, time = 0;
 let overPlanet = false, speed = 0.003, disc = { x: 0, y: 0, r: 0 };   // the planet on screen, for the hover slowdown
 function frame() {
@@ -239,14 +259,59 @@ function frame() {
   }
   drawn.sort((a, b) => a.n[2] - b.n[2]);
   for (const d of drawn) {
-    const t = d.cell.task, back = d.n[2] < 0.02, on = t ? matches(t) : filter === "All", hv = hoverCell === d.cell;
+    const t = d.cell.task, on = t ? matches(t) : filter === "All", hv = hoverCell === d.cell;
     const [fill, edge] = colors(t);
     let lit = 0.5 + 0.5 * Math.max(0, dot(d.n, Lt)); if (t && !t.done && t.pri === 1) lit *= 1 + 0.22 * Math.sin(time * 4);
-    ctx.beginPath(); d.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
-    if (back) { ctx.fillStyle = rgba(fill, 0.6, on ? 0.07 : 0.03); ctx.fill(); ctx.strokeStyle = rgba(edge, 1, on ? 0.18 : 0.06); ctx.lineWidth = 1; ctx.stroke(); continue; }
-    ctx.fillStyle = rgba(fill, lit * (hv ? 1.25 : 1), on ? (hv ? 0.8 : 0.55) : 0.1); ctx.fill();
-    ctx.shadowColor = edge; ctx.shadowBlur = on ? (hv ? 16 : 8) : 0;
-    ctx.strokeStyle = rgba(edge, 1, on ? (hv ? 1 : 0.85) : 0.2); ctx.lineWidth = hv ? 2.6 : 1.4; ctx.stroke(); ctx.shadowBlur = 0;
+    const path = (k) => { ctx.beginPath(); d.pts.forEach((p, i) => { const x = c0[0] + (p[0] - c0[0]) * k, y = c0[1] + (p[1] - c0[1]) * k; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); };
+    const c0 = [cx + d.n[0] * rad, cy - d.n[1] * rad];
+    ctx.lineJoin = "round";
+    path(1);
+    // cells turning toward the viewer fade from the faint back look to the full look, instead of switching at once
+    let vis = Math.min(1, Math.max(0, (d.n[2] + 0.04) / 0.34)); vis = vis * vis * (3 - 2 * vis);
+    if (vis < 1) { ctx.globalAlpha = 1 - vis; ctx.fillStyle = rgba(fill, 0.6, on ? 0.07 : 0.03); ctx.fill(); ctx.strokeStyle = rgba(edge, 1, on ? 0.18 : 0.06); ctx.lineWidth = 1; ctx.stroke(); }
+    if (vis <= 0) { ctx.globalAlpha = 1; continue; }
+    ctx.globalAlpha = vis;
+    const face = Math.max(0.15, d.n[2]);   // cells near the rim are seen edge-on: thinner glow
+    let sr = 0; for (const p of d.pts) sr = Math.max(sr, Math.hypot(p[0] - c0[0], p[1] - c0[1]));
+    // glassy fill: lit from the upper left, darker middle, a soft glow just inside the rim
+    const k = lit * (hv ? 1.25 : 1), al = on ? (hv ? 0.85 : 0.6) : 0.1;
+    const gr = ctx.createRadialGradient(c0[0] + LS[0] * sr * 0.35, c0[1] + LS[1] * sr * 0.35, 0, c0[0], c0[1], sr);
+    gr.addColorStop(0, rgba(fill, k * 1.2, al * 0.8)); gr.addColorStop(0.55, rgba(fill, k * 0.72, al * 0.75)); gr.addColorStop(0.9, rgba(fill, k * 1.05, al)); gr.addColorStop(1, rgba(edge, k, al));
+    ctx.fillStyle = gr; ctx.fill();
+    // drifting neon particles, clipped to the cell
+    ctx.save(); ctx.clip(); ctx.globalCompositeOperation = "lighter";
+    const spr = sprite(neon(t)), cell = d.cell, cr = cell.r * rad;
+    for (const q of cell.parts) {
+      const s = Math.sin(time * q.sp + q.ph);
+      let a = q.a + q.dx * s, b = q.b + q.dy * s + 0.05 * Math.sin(time * q.sp * 1.7 + q.ph * 2);
+      const l = Math.hypot(a, b); if (l > 0.62) { a *= 0.62 / l; b *= 0.62 / l; }
+      const v = ap(R, [0, 1, 2].map(i => cell.c[i] + (cell.u[i] * a + cell.w[i] * b) * cell.r));
+      const sz = Math.max(5, cr * 0.2) * q.s;
+      ctx.globalAlpha = vis * (on ? (hv ? 0.6 : 0.32) : 0.06) * (0.55 + 0.45 * Math.sin(time * q.tw + q.ph * 3)) * face;
+      ctx.drawImage(spr, cx + v[0] * rad - sz / 2, cy - v[1] * rad - sz / 2, sz, sz);
+    }
+    ctx.restore();
+    // faint inner ring for a cut-glass look
+    path(0.74); ctx.strokeStyle = rgba(edge, 1, on ? (hv ? 0.3 : 0.13) : 0.03); ctx.lineWidth = 0.8; ctx.stroke();
+    // border: a wide soft neon glow, a crisp core line, and a bright bevel on the edges facing the light
+    path(1);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = rgba(edge, 1, on ? (hv ? 0.4 : 0.16) : 0.03); ctx.lineWidth = (hv ? 8 : 5) * face; ctx.stroke();
+    ctx.strokeStyle = rgba(edge, 1, on ? (hv ? 0.35 : 0.14) : 0.03); ctx.lineWidth = (hv ? 3.5 : 2.4) * face; ctx.stroke();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = rgba(edge, 1.1, on ? (hv ? 1 : 0.9) : 0.2); ctx.lineWidth = hv ? 1.8 : 1.1; ctx.stroke();
+    if (on) {
+      ctx.lineCap = "round";
+      for (let i = 0; i < d.pts.length; i++) {
+        const p = d.pts[i], q = d.pts[(i + 1) % d.pts.length], mx = (p[0] + q[0]) / 2 - c0[0], my = (p[1] + q[1]) / 2 - c0[1];
+        const f = (mx * LS[0] + my * LS[1]) / (Math.hypot(mx, my) || 1);
+        if (f < 0.25) continue;
+        ctx.beginPath(); ctx.moveTo(p[0] + (q[0] - p[0]) * 0.12, p[1] + (q[1] - p[1]) * 0.12); ctx.lineTo(p[0] + (q[0] - p[0]) * 0.88, p[1] + (q[1] - p[1]) * 0.88);
+        ctx.strokeStyle = "rgba(255,255,255," + (0.45 * (f - 0.25) * face * (hv ? 1.5 : 1)).toFixed(3) + ")"; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.lineCap = "butt";
+    }
+    ctx.globalAlpha = 1;
   }
   requestAnimationFrame(frame);
 }
