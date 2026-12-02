@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Progress planet</title>
 <!-- hexPlanet: template for the /hexplanet Claude Code skill. Copied into a project as .claude/hexplanet/index.html.
-     It reads tasks.json from the same folder: each task is a cell, green = done, red = to do.
-     Clicking a red cell copies its prompt so it can be pasted into the Claude chat.
+     It reads tasks.json from the same folder: each task is a cell, green = done, blue = in progress, red = to do.
+     Clicking a blue or red cell copies its prompt so it can be pasted into the Claude chat.
      Tasks added with + are kept in this browser's storage, per project. -->
 <style>
   * { box-sizing: border-box; }
@@ -23,19 +23,47 @@
   #legend { position: absolute; left: 18px; bottom: 14px; display: flex; gap: 16px; font-size: 12px; color: #a9a3c9; }
   #legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
   #hint { position: absolute; right: 18px; bottom: 14px; font-size: 12px; color: #77729a; }
+  @media (max-width: 1180px) { #hint { bottom: 36px; } }   /* narrow window: lift the hint above the legend */
   #tip { position: absolute; pointer-events: none; opacity: 0; transition: opacity .12s; max-width: 260px; padding: 9px 11px; border-radius: 8px; background: #1b1830; border: 1px solid rgba(255,255,255,0.2); font-size: 14px; line-height: 1.45; }
-  #toast { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: #1b1830; border: 1px solid #ff9aa0; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); width: max-content; max-width: min(520px, 90%); text-align: center; line-height: 1.4; padding: 10px 16px; border-radius: 8px; background: #1b1830; border: 1px solid #ff9aa0; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #side { border-left: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; padding: 16px 12px; background: #0b0a17; min-height: 0; }
   #addrow { display: flex; gap: 6px; }
   #newname { flex: 1; min-width: 0; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.04); color: #ece8ff; padding: 0 10px; font: inherit; font-size: 14px; }
   #adderr { font-size: 12px; color: #ff8a90; min-height: 18px; padding: 3px 2px; }
-  #list { flex: 1; overflow-y: auto; min-height: 0; }
+  #list { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; }
   .row { display: flex; align-items: center; gap: 9px; padding: 6px 7px; border-radius: 8px; cursor: pointer; font-size: 14px; }
   .row:hover { background: rgba(255,255,255,0.06); }
   .row.dim { opacity: 0.3; }
   .row small { display: block; font-size: 11px; color: #77729a; }
   .row .dot { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+  .row .chev { width: 10px; margin-right: -4px; flex: none; font-size: 12px; color: #a9a3c9; }
+  .row.open { background: rgba(255,255,255,0.07); }
+  .details { margin: 0 4px 10px 30px; font-size: 12px; line-height: 1.45; }
+  .details .facts { color: #a9a3c9; }
+  .details { display: flex; flex-direction: column; gap: 6px; }
+  .details textarea { width: 100%; resize: vertical; min-height: 70px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: #d4d0ee; padding: 7px 9px; font: inherit; font-size: 12px; line-height: 1.45; }
+  .details textarea:hover { border-color: rgba(255,255,255,0.25); }
+  .details textarea:focus { outline: none; border-color: rgba(255,255,255,0.45); color: #ece8ff; }
+  .details .erow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .details select { font: inherit; font-size: 12px; color: #ece8ff; background: #15132a; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 3px 6px; }
+  .details button { padding: 3px 10px; font-size: 12px; }
+  .details button.main { background: rgba(140,200,255,0.14); border-color: rgba(140,200,255,0.5); }
+  .details button[hidden] { display: none; }
   .row button { padding: 1px 8px; font-size: 12px; }
+  .editor { margin: 2px 4px 10px 30px; display: flex; flex-direction: column; gap: 6px; }
+  .editor textarea { width: 100%; resize: vertical; min-height: 70px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.05); color: #ece8ff; padding: 7px 9px; font: inherit; font-size: 13px; line-height: 1.4; }
+  .editor textarea:focus, #newname:focus { outline: none; border-color: rgba(255,255,255,0.45); }
+  .editor .erow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .editor select { font: inherit; font-size: 12px; color: #ece8ff; background: #15132a; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 3px 6px; }
+  .editor button { padding: 3px 10px; font-size: 12px; }
+  .editor button.main { background: rgba(140,200,255,0.14); border-color: rgba(140,200,255,0.5); }
+  .editor button.main:hover { background: rgba(140,200,255,0.24); }
+  .editor .manual { display: flex; flex-direction: column; gap: 6px; }
+  .editor .manual[hidden], .editor .enote[hidden] { display: none; }
+  .editor .enote { font-size: 11px; color: #77729a; line-height: 1.4; }
+  .row button.x { padding: 1px 7px; color: #8f8aae; border-color: transparent; background: none; }
+  .row button.x:hover { color: #ff8a90; border-color: rgba(255,138,144,0.4); }
+  .row button.x.sure { color: #fff; background: rgba(255,60,80,0.35); border-color: #ff5f6a; }
   #error { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #ff8a90; font-size: 16px; padding: 40px; text-align: center; }
 </style>
 </head>
@@ -47,11 +75,13 @@
     <div id="filters"></div>
     <div id="legend">
       <span><i style="background:#7dd94a"></i>Done</span>
-      <span><i style="background:#ff4d55"></i>Urgent</span>
-      <span><i style="background:#c8484e"></i>To do</span>
-      <span><i style="background:#7a3438"></i>Later</span>
+      <span><i style="background:#4f9dff"></i>In progress</span>
+      <span><i style="background:#ff2f45"></i>Urgent</span>
+      <span><i style="background:#ff8a2a"></i>Normal</span>
+      <span><i style="background:#b04aa0"></i>Low</span>
+      <span><i style="background:#9a97ad"></i>No prompt</span>
     </div>
-    <div id="hint">Drag to spin · click a red cell to copy its prompt</div>
+    <div id="hint">Drag to spin · click an unfinished cell to copy its prompt</div>
     <div id="tip"></div>
     <div id="toast">Prompt copied. Paste it into the chat with Ctrl+V</div>
     <div id="error"></div>
@@ -65,29 +95,59 @@
 <script>
 // ---- data: tasks.json next to this page
 //   { "title": "Project name",
-//     "done": [ { "name": "...", "cat": "..." } ],
-//     "todo": [ { "name": "...", "cat": "...", "pri": 1|2|3, "prompt": "..." } ] }
-let DATA = { title: "Project", done: [], todo: [] };
+//     "done":  [ { "name": "...", "cat": "...", "finished": "YYYY-MM-DD" } ],
+//     "doing": [ { "name": "...", "cat": "...", "started": "YYYY-MM-DD", "prompt": "..." } ],
+//     "todo":  [ { "name": "...", "cat": "...", "pri": 1|2|3, "prompt": "..." } ] }     (dates are optional)
+// A to-do without a prompt is shown grey ("No prompt yet") until it gets one.
+let DATA = { title: "Project", done: [], doing: [], todo: [] }, lastText = "";
 try {
   const xhr = new XMLHttpRequest();
   xhr.open("GET", "tasks.json?t=" + Date.now(), false);
   xhr.send();
-  DATA = JSON.parse(xhr.responseText);
+  DATA = JSON.parse(xhr.responseText); lastText = xhr.responseText;
 } catch (e) {
   const el = document.getElementById("error"); el.style.display = "flex";
   el.textContent = "Couldn't read tasks.json: " + e.message;
 }
+for (const k of ["done", "doing", "todo"]) if (!Array.isArray(DATA[k])) DATA[k] = [];
 document.title = DATA.title + " progress planet";
 const MIN_CELLS = 12;   // small planets get spare grey cells so the sphere still looks round
 const STORE_KEY = "hexplanet-added-" + DATA.title;
+// New tasks, prompts and removals are saved straight into tasks.json through serve.ps1 (PUT /tasks.json).
+// If that fails (an older server), new tasks are kept in this browser's storage instead: { name, prompt, pri }.
 let added = [];
 try { added = JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch (e) { added = []; }
+added = added.map(a => typeof a === "string" ? { name: a } : a);   // older pages stored only names
+function dropKnown() { // once a task with the same name is in tasks.json, the browser's copy isn't needed any more
+  const known = new Set([].concat(DATA.done, DATA.doing, DATA.todo).map(d => String(d.name).trim().toLowerCase()));
+  added = added.filter(a => !known.has(a.name.trim().toLowerCase())); saveAdded();
+}
+function saveAdded() { try { localStorage.setItem(STORE_KEY, JSON.stringify(added)); } catch (e) {} }
+dropKnown();
+// tasks.json is written one task per line, so it stays easy to read and to diff
+function serialize(d) {
+  const out = [];
+  for (const k of Object.keys(d)) {
+    if (Array.isArray(d[k])) out.push('  "' + k + '": [' + (d[k].length ? "\n" + d[k].map(x => "    " + JSON.stringify(x)).join(",\n") + "\n  " : "") + "]");
+    else out.push("  " + JSON.stringify(k) + ": " + JSON.stringify(d[k]));
+  }
+  return "{\n" + out.join(",\n") + "\n}\n";
+}
+async function saveData() {
+  const text = serialize(DATA);
+  try {
+    const r = await fetch("tasks.json", { method: "PUT", headers: { "Content-Type": "application/json", "X-Hexplanet": "1" }, body: text });
+    if (!r.ok) return false;
+    lastText = text; return true;
+  } catch (e) { return false; }
+}
 let TASKS = [];
 function makeTasks() {
-  TASKS = (DATA.done || []).map(d => ({ name: d.name, cat: d.cat || "General", done: true }))
-    .concat((DATA.todo || []).map(d => ({ name: d.name, cat: d.cat || "General", done: false, pri: d.pri || 2, prompt: d.prompt || ("Let's work on: " + d.name) })))
-    .concat(added.map(name => ({ name, cat: "New", done: false, pri: 2,
-      prompt: "Let's work on this task: " + name + ". Look at the relevant files first, then suggest how to do it before changing anything." })));
+  TASKS = DATA.done.map(d => ({ name: d.name, cat: d.cat || "General", done: true, finished: d.finished, src: d, list: "done" }))
+    .concat(DATA.doing.map(d => ({ name: d.name, cat: d.cat || "General", done: false, doing: true, pri: 0, started: d.started, prompt: d.prompt || ("Let's continue working on: " + d.name), src: d, list: "doing" })))
+    .concat(DATA.todo.map(d => ({ name: d.name, cat: d.cat || "General", done: false, pri: d.prompt ? (d.pri || 2) : 4, noPrompt: !d.prompt, prompt: d.prompt, src: d, list: "todo" })))
+    .concat(added.map(a => ({ name: a.name, cat: "New", done: false, pri: a.prompt ? (a.pri || 2) : 4, noPrompt: !a.prompt, prompt: a.prompt, src: a, list: "local" })));
+  // pri 4 = no prompt yet: placed after Low
 }
 makeTasks();
 
@@ -149,7 +209,7 @@ function build(count) {
         sp: 0.22 + Math.random() * 0.25, ph: Math.random() * 6.28, tw: 0.6 + Math.random() * 1.2, s: 0.6 + Math.random() * 0.7 });
     }
   }
-  // done tasks form a green cap from the north pole down; red ones follow, urgent first
+  // done tasks form a green cap from the north pole down, then a blue band in progress (pri 0), then red ones, urgent first
   const order = cells.map((c, i) => i).sort((a, b) => cells[b].c[1] - cells[a].c[1]);
   const sorted = TASKS.filter(t => t.done).concat(TASKS.filter(t => !t.done).sort((a, b) => a.pri - b.pri));
   order.forEach((ci, k) => { if (k < sorted.length) { cells[ci].task = sorted[k]; sorted[k].cell = cells[ci]; } });
@@ -159,7 +219,20 @@ let cells = build(TASKS.length);
 
 // ---- header, filters, list
 let filter = "All";
-const priName = { 1: "Urgent", 2: "To do", 3: "Later" };
+const priName = { 1: "Urgent", 2: "Normal", 3: "Low" };
+// "2026-11-30" -> "Nov 30" (this year) or "Nov 30, 2025"; read as a local date so it never shifts a day
+function fmtDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); if (!m) return "";
+  const d = new Date(+m[1], m[2] - 1, +m[3]), o = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  return d.toLocaleDateString(undefined, o);
+}
+function status(t) {   // the line under a task's name in the list
+  if (t.done) return "Done" + (fmtDate(t.finished) ? " · finished " + fmtDate(t.finished) : "");
+  if (t.doing) return "In progress" + (fmtDate(t.started) ? " · started " + fmtDate(t.started) : "");
+  if (t.noPrompt) return "No prompt yet";
+  return priName[t.pri];
+}
 const matches = t => !!t && (filter === "All" || t.cat === filter);
 function renderHeader() {
   const d = TASKS.filter(t => t.done).length;
@@ -170,37 +243,150 @@ function renderFilters() {
   const f = document.getElementById("filters"); f.innerHTML = "";
   for (const c of ["All"].concat([...new Set(TASKS.map(t => t.cat))])) {
     const b = document.createElement("button"); b.textContent = c; if (c === filter) b.className = "on";
-    b.onclick = () => { filter = c; renderFilters(); renderList(); }; f.appendChild(b);
+    b.onclick = () => { filter = (filter === c ? "All" : c); renderFilters(); renderList(); }; f.appendChild(b);   // clicking the lit one again goes back to All
   }
 }
-function color(t) { return t.done ? "#7dd94a" : t.pri === 1 ? "#ff4d55" : t.pri === 2 ? "#c8484e" : "#7a3438"; }
+function color(t) { return t.done ? "#7dd94a" : t.doing ? "#4f9dff" : t.noPrompt ? "#9a97ad" : t.pri === 1 ? "#ff2f45" : t.pri === 2 ? "#ff8a2a" : "#b04aa0"; }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function renderList() {
+  unsaved = false;   // redrawing the list drops any open edit box
   const L = document.getElementById("list"); L.innerHTML = "";
   const items = TASKS.filter(t => !t.done).sort((a, b) => a.pri - b.pri).concat(TASKS.filter(t => t.done));
   for (const t of items) {
-    const r = document.createElement("div"); r.className = "row" + (matches(t) ? "" : " dim");
-    r.innerHTML = '<span class="dot" style="background:' + color(t) + '"></span><span style="flex:1;min-width:0">' + esc(t.name) + "<small>" + esc(t.cat) + " · " + (t.done ? "Done" : priName[t.pri]) + "</small></span>";
-    if (!t.done) { const s = document.createElement("button"); s.textContent = "Copy"; s.title = "Copy this prompt"; s.onclick = e => { e.stopPropagation(); copyPrompt(t.prompt); }; r.appendChild(s); }
-    r.onclick = () => { if (t.cell) focusCell(t.cell); }; L.appendChild(r);
+    const isOpen = t.name === openName;
+    const r = document.createElement("div"); r.className = "row" + (matches(t) ? "" : " dim") + (isOpen ? " open" : "");
+    r.title = isOpen ? "Click to close" : "Click to open";
+    r.innerHTML = '<span class="chev">' + (isOpen ? "▾" : "▸") + '</span><span class="dot" style="background:' + color(t) + '"></span><span style="flex:1;min-width:0">' + esc(t.name) + "<small>" + esc(t.cat) + " · " + esc(status(t)) + "</small></span>";
+    const btn = (text, title, fn, cls) => { const b = document.createElement("button"); b.textContent = text; b.title = title; if (cls) b.className = cls; b.onclick = e => { e.stopPropagation(); fn(b); }; r.appendChild(b); return b; };
+    if (!t.done && !t.noPrompt) btn("Copy", "Copy this prompt", () => copyPrompt(t.prompt));
+    btn("×", "Remove this task from the planet", b => askRemove(b, t), "x");
+    r.onclick = () => { if (isOpen) { openName = null; renderList(); } else openTask(t.name); };
+    L.appendChild(r);
+    if (isOpen) L.appendChild(t.noPrompt ? editorFor(t) : detailsFor(t));
   }
 }
+// what an open row shows: its dates or priority, and the full prompt
+function detailsFor(t) {
+  const box = document.createElement("div"); box.className = "details";
+  const facts = t.done ? (fmtDate(t.finished) ? "Finished " + fmtDate(t.finished) : "Done")
+    : t.doing ? (fmtDate(t.started) ? "Started " + fmtDate(t.started) : "In progress") : "Priority: " + priName[t.pri];
+  box.innerHTML = '<div class="facts">' + esc(facts) + "</div>";
+  if (t.done) return box;
+  // the prompt (and a to-do's priority) can be edited here; Save appears once something changed
+  box.insertAdjacentHTML("beforeend", '<textarea rows="4" title="Edit the prompt"></textarea><div class="erow">'
+    + (t.doing ? "" : '<select title="Priority"><option value="1">Urgent</option><option value="2">Normal</option><option value="3">Low</option></select>')
+    + '<button data-act="save" class="main" hidden>Save</button><button data-act="undo" hidden>Undo changes</button></div>');
+  const $ = s => box.querySelector(s), ta = $("textarea"), sel = $("select"), save = $('[data-act="save"]'), undo = $('[data-act="undo"]');
+  ta.value = t.prompt; if (sel) sel.value = String(t.pri);
+  const changed = () => ta.value.trim() !== t.prompt || (sel && +sel.value !== t.pri);
+  const update = () => { unsaved = changed(); save.hidden = undo.hidden = !unsaved; };
+  ta.addEventListener("input", update); if (sel) sel.addEventListener("change", update);
+  undo.onclick = () => { ta.value = t.prompt; if (sel) sel.value = String(t.pri); update(); };
+  save.onclick = async () => {
+    const p = ta.value.trim(); if (!p) { ta.focus(); return; }
+    const src = t.src, old = { prompt: src.prompt, pri: src.pri };
+    src.prompt = p; if (sel) src.pri = +sel.value; unsaved = false;
+    if (t.list === "local") { saveAdded(); rebuild(); toast("Saved"); return; }
+    rebuild();
+    if (await saveData()) toast("Saved");
+    else { src.prompt = old.prompt; src.pri = old.pri; if (old.pri === undefined) delete src.pri; rebuild(); toast("Couldn't save tasks.json. Ask Claude to reopen /hexplanet to restart the planet server.", true); }
+  };
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !save.hidden) save.click(); if (e.key === "Escape") undo.click(); });
+  return box;
+}
+let unsaved = false;   // an edited prompt that isn't saved yet: background reloads wait for it
+// removing takes two clicks: the × turns into "Remove?" for a few seconds
+function askRemove(b, t) {
+  if (b.classList.contains("sure")) { removeTask(t); return; }
+  b.classList.add("sure"); b.textContent = "Remove?"; b.title = "Click again to remove it for good";
+  setTimeout(() => { if (b.isConnected) { b.classList.remove("sure"); b.textContent = "×"; b.title = "Remove this task from the planet"; } }, 3000);
+}
+async function removeTask(t) {
+  if (openName === t.name) openName = null;
+  if (t.list === "local") { added = added.filter(a => a !== t.src); saveAdded(); rebuild(); toast("Removed " + t.name); return; }
+  const arr = DATA[t.list], i = arr.indexOf(t.src); if (i < 0) return;
+  arr.splice(i, 1); rebuild();
+  if (await saveData()) toast("Removed " + t.name);
+  else { arr.splice(i, 0, t.src); rebuild(); toast("Couldn't save tasks.json, so nothing was removed. Ask Claude to reopen /hexplanet to restart the planet server.", true); }
+}
+// one row at a time can be open (by task name, so it survives reloads of tasks.json)
+let openName = null;
+function openTask(name) {
+  openName = name; renderList();
+  for (const el of document.querySelectorAll(".row.open, .editor, .details")) el.scrollIntoView({ block: "nearest" });
+  const t = TASKS.find(x => x.name === name); if (t && t.cell) focusCell(t.cell);
+}
+// the box under a task without a prompt: have Claude write the prompt, or write it yourself
+function editorFor(t) {
+  const src = t.src, box = document.createElement("div"); box.className = "editor";
+  box.innerHTML = '<div class="erow"><button data-act="gen" class="main" title="Copies a request for Claude: paste it into the chat and Claude writes the prompt">Generate prompt</button>'
+    + '<button data-act="manual" title="Type the prompt yourself">Manual prompt</button>'
+    + '<select title="Priority"><option value="1">Urgent</option><option value="2">Normal</option><option value="3">Low</option></select></div>'
+    + '<div class="manual" hidden><textarea rows="4" placeholder="What should Claude do? Name the project and the thing. Clicking the cell copies this."></textarea>'
+    + '<div class="erow"><button data-act="save" class="main">Save</button><button data-act="cancel">Cancel</button></div></div>'
+    + '<div class="enote">Generate copies a request: paste it into the Claude chat and the cell fills in by itself.</div>';
+  const $ = s => box.querySelector(s), ta = $("textarea"), sel = $("select");
+  sel.value = String(src.pri || 2);
+  $('[data-act="gen"]').onclick = async () => {
+    const pri = +sel.value;
+    const req = "/hexplanet Write the prompt for the new task \"" + src.name + "\" (priority: " + priName[pri] + ").";
+    openName = null;
+    if (t.list !== "local" && src.pri !== pri) { src.pri = pri; await saveData(); }
+    else if (t.list === "local") { src.pri = pri; saveAdded(); }
+    rebuild(); copyText(req, "Request copied. Paste it into the Claude chat; the cell updates when Claude has written the prompt.");
+  };
+  $('[data-act="manual"]').onclick = () => { $(".manual").hidden = false; $(".enote").hidden = true; $('[data-act="manual"]').classList.add("on"); ta.focus(); };
+  $('[data-act="save"]').onclick = async () => {
+    const p = ta.value.trim(); if (!p) { ta.focus(); ta.placeholder = "Type a prompt first, or Cancel"; return; }
+    const old = { prompt: src.prompt, pri: src.pri };
+    src.prompt = p; src.pri = +sel.value;
+    if (t.list === "local") { saveAdded(); rebuild(); return; }
+    rebuild();
+    if (!(await saveData())) { src.prompt = old.prompt; src.pri = old.pri; if (old.prompt === undefined) delete src.prompt; rebuild(); toast("Couldn't save tasks.json. Ask Claude to reopen /hexplanet to restart the planet server.", true); }
+  };
+  $('[data-act="cancel"]').onclick = () => { openName = null; renderList(); };
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $('[data-act="save"]').click(); if (e.key === "Escape") $('[data-act="cancel"]').click(); });
+  return box;
+}
+function rebuild() { makeTasks(); cells = build(TASKS.length); refresh(); }
 function refresh() { renderHeader(); renderFilters(); renderList(); }
 refresh();
 
-document.getElementById("addbtn").onclick = () => {
+document.getElementById("addbtn").onclick = async () => {
   const inp = document.getElementById("newname"), err = document.getElementById("adderr"), name = inp.value.trim();
   if (!name) { err.textContent = "Type a task name first"; return; }
   if (TASKS.length >= 160) { err.textContent = "The planet is full"; return; }
-  added.push(name); try { localStorage.setItem(STORE_KEY, JSON.stringify(added)); } catch (e) {}
-  inp.value = ""; err.textContent = ""; makeTasks(); cells = build(TASKS.length); refresh();
+  if (TASKS.some(t => t.name.trim().toLowerCase() === name.toLowerCase())) { err.textContent = "There's already a task with that name"; return; }
+  inp.value = ""; err.textContent = "";
+  const d = { name, cat: "New", pri: 2 }; DATA.todo.push(d); rebuild(); openTask(name);
+  if (!(await saveData())) {   // older server that can't save: keep it in this browser instead
+    DATA.todo.splice(DATA.todo.indexOf(d), 1);
+    const a = { name, pri: 2 }; added.push(a); saveAdded(); rebuild(); openTask(name);
+  }
 };
 document.getElementById("newname").addEventListener("input", () => { document.getElementById("adderr").textContent = ""; });
 document.getElementById("newname").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("addbtn").click(); });
 
+// pick up changes Claude makes to tasks.json (a generated prompt, finished tasks) without a reload
+setInterval(async () => {
+  if (document.hidden || unsaved || (document.activeElement && document.activeElement.closest(".editor, .details"))) return;   // not while editing a prompt
+  try {
+    const r = await fetch("tasks.json?t=" + Date.now()); if (!r.ok) return;
+    const text = await r.text(); if (text === lastText) return;
+    const d = JSON.parse(text); lastText = text; DATA = d;
+    for (const k of ["done", "doing", "todo"]) if (!Array.isArray(DATA[k])) DATA[k] = [];
+    dropKnown(); rebuild();
+  } catch (e) {}
+}, 2500);
+
 let toastTimer = 0;
-function copyPrompt(text) {
-  const done = () => { const t = document.getElementById("toast"); t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.opacity = 0, 2200); };
+function toast(msg, bad) {
+  const t = document.getElementById("toast"); t.textContent = msg; t.style.borderColor = bad ? "#ff5f6a" : "#8cc8ff";
+  t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.opacity = 0, bad ? 5000 : 2600);
+}
+function copyPrompt(text) { copyText(text, "Prompt copied. Paste it into the chat with Ctrl+V"); }
+function copyText(text, msg) {
+  const done = () => toast(msg);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallback(text, done));
   else fallback(text, done);
 }
@@ -224,7 +410,7 @@ let R = mul(rotX(0.35), [[1, 0, 0], [0, 1, 0], [0, 0, 1]]), target = null;
 function focusCell(cell) { const c = cell.c; const up = Math.abs(c[1]) < 0.95 ? [0, 1, 0] : [0, 0, 1]; const x = norm(cross(up, c)); target = [x, cross(c, x), c]; hoverCell = cell; }
 const Lt = norm([-0.5, 0.6, 0.8]);
 const rgba = (hex, k, a) => { const n = parseInt(hex.slice(1), 16); return "rgba(" + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(x => Math.min(255, Math.round(x * k))).join(",") + "," + a + ")"; };
-function colors(t) { if (!t) return ["#4a4766", "#7a76a0"]; if (t.done) return ["#5fb83a", "#b5ff7a"]; if (t.pri === 1) return ["#ff3b46", "#ff9aa0"]; if (t.pri === 2) return ["#c8484e", "#ff7c82"]; return ["#7a3438", "#c4686d"]; }
+function colors(t) { if (!t) return ["#4a4766", "#7a76a0"]; if (t.done) return ["#5fb83a", "#b5ff7a"]; if (t.doing) return ["#2f74d8", "#8cc8ff"]; if (t.noPrompt) return ["#6f6c82", "#cfcce0"]; if (t.pri === 1) return ["#ff2236", "#ff8c96"]; if (t.pri === 2) return ["#e8701c", "#ffb46a"]; return ["#8c3a84", "#dc8ad0"]; }
 // neon particle sprites: a white-hot core fading out through the colour, drawn additively
 const SPRITES = {};
 function sprite(hex) {
@@ -234,10 +420,35 @@ function sprite(hex) {
   gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.15, rgba(hex, 1, 0.9)); gr.addColorStop(0.45, rgba(hex, 1, 0.22)); gr.addColorStop(1, rgba(hex, 1, 0));
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return SPRITES[hex] = c;
 }
-function neon(t) { if (!t) return "#a29cff"; if (t.done) return "#6dffc8"; return "#ff5fa8"; }
+function neon(t) { if (!t) return "#a29cff"; if (t.done) return "#6dffc8"; if (t.doing) return "#5fe0ff"; if (t.noPrompt) return "#e8e6f8"; if (t.pri === 1) return "#ff4f6a"; if (t.pri === 2) return "#ffc04f"; return "#f08aff"; }
 const LS = norm([-0.5, -0.6, 0]);   // the light's direction on screen, for the bevel highlight
 let drawn = [], hoverCell = null, drag = null, time = 0;
 let overPlanet = false, speed = 0.003, disc = { x: 0, y: 0, r: 0 };   // the planet on screen, for the hover slowdown
+// a shooting star behind the planet: the first a few seconds in, then one every 20 seconds
+const METEOR_EVERY = 20000;
+let meteor = null, nextMeteor = performance.now() + 5000;
+function drawMeteor() {
+  const now = performance.now();
+  if (!meteor && now >= nextMeteor) {
+    const left = Math.random() < 0.5, ang = (left ? 0.38 : Math.PI - 0.38) + (Math.random() - 0.5) * 0.3;
+    meteor = { x: W * (left ? 0.05 + Math.random() * 0.4 : 0.55 + Math.random() * 0.4), y: H * Math.random() * 0.35,
+      dx: Math.cos(ang), dy: Math.sin(ang), t0: now, dur: 1200 + Math.random() * 500,
+      dist: Math.min(W, H) * (0.45 + Math.random() * 0.2), len: 110 + Math.random() * 90 };
+    nextMeteor = now + METEOR_EVERY;
+  }
+  if (!meteor) return;
+  const p = (now - meteor.t0) / meteor.dur; if (p >= 1) { meteor = null; return; }
+  const e = 1 - (1 - p) * (1 - p), fade = Math.sin(Math.PI * p);   // eases out; fades in, then out
+  const hx = meteor.x + meteor.dx * meteor.dist * e, hy = meteor.y + meteor.dy * meteor.dist * e;
+  const tl = meteor.len * (0.4 + 0.6 * fade), tx = hx - meteor.dx * tl, ty = hy - meteor.dy * tl;
+  const g = ctx.createLinearGradient(hx, hy, tx, ty);
+  g.addColorStop(0, "rgba(235,245,255," + (0.85 * fade).toFixed(3) + ")"); g.addColorStop(0.3, "rgba(150,200,255," + (0.35 * fade).toFixed(3) + ")"); g.addColorStop(1, "rgba(120,160,255,0)");
+  ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.lineCap = "butt";
+  ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade;
+  ctx.drawImage(sprite("#bfe0ff"), hx - 7, hy - 7, 14, 14);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+}
 function frame() {
   time += 0.016;
   if (target) {
@@ -249,6 +460,7 @@ function frame() {
   }
   ctx.fillStyle = "#07060f"; ctx.fillRect(0, 0, W, H);
   for (const s of stars) { ctx.fillStyle = "rgba(220,215,255," + (0.35 + 0.35 * Math.sin(time * 1.5 + s[3])) + ")"; ctx.fillRect(s[0] * W, s[1] * H, s[2], s[2]); }
+  drawMeteor();
   const rad = Math.min(W, H - 150) * 0.42, cx = W / 2, cy = H / 2 + 50;
   disc = { x: cx, y: cy, r: rad };
   drawn = [];
@@ -335,14 +547,18 @@ cv.addEventListener("pointermove", e => {
   const h = pick(p[0], p[1]); hoverCell = h ? h.cell : null;
   const t = h && h.cell.task;
   if (t) {
-    tip.innerHTML = "<div style='font-weight:500'>" + esc(t.name) + "</div><div style='color:#a9a3c9'>" + esc(t.cat) + " · " + (t.done ? "<span style='color:#9dff6a'>Done</span>" : "<span style='color:#ff8a90'>" + priName[t.pri] + "</span>") + "</div>" + (t.done ? "" : "<div style='color:#77729a;margin-top:4px'>Click to copy its prompt</div>");
+    const when = t.done ? (fmtDate(t.finished) && "Finished " + fmtDate(t.finished)) : t.doing ? (fmtDate(t.started) && "Started " + fmtDate(t.started)) : "";
+    const state = t.done ? "<span style='color:#9dff6a'>Done</span>" : t.doing ? "<span style='color:#8cc8ff'>In progress</span>" : t.noPrompt ? "<span style='color:#cfcce0'>No prompt yet</span>" : "<span style='color:" + colors(t)[1] + "'>Priority: " + priName[t.pri] + "</span>";
+    tip.innerHTML = "<div style='font-weight:500'>" + esc(t.name) + "</div><div style='color:#a9a3c9'>" + esc(t.cat) + " · " + state + "</div>"
+      + (when ? "<div style='color:#d4d0ee'>" + esc(when) + "</div>" : "")
+      + (t.done ? "" : "<div style='color:#77729a;margin-top:4px'>" + (t.noPrompt ? "Click to add a prompt" : "Click to copy its prompt") + "</div>");
     let tx = p[0] + 16, ty = p[1] + 16; if (tx > W - 270) tx = p[0] - 270; if (ty > H - 100) ty = p[1] - 100;
     tip.style.left = tx + "px"; tip.style.top = ty + "px"; tip.style.opacity = 1; cv.style.cursor = t.done ? "default" : "pointer";
   } else { tip.style.opacity = 0; cv.style.cursor = "grab"; }
 });
 cv.addEventListener("pointerup", e => {
   const p = pos(e); const wasDrag = drag && drag.moved; drag = null; cv.style.cursor = "grab";
-  if (wasDrag) return; const h = pick(p[0], p[1]); if (h && h.cell.task && !h.cell.task.done) copyPrompt(h.cell.task.prompt);
+  if (wasDrag) return; const h = pick(p[0], p[1]); const t = h && h.cell.task; if (!t || t.done) return; if (t.noPrompt) openTask(t.name); else copyPrompt(t.prompt);
 });
 cv.addEventListener("pointerleave", () => { hoverCell = null; overPlanet = false; tip.style.opacity = 0; });
 </script>
