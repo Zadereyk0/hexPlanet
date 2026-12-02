@@ -1,0 +1,465 @@
+<h2 class="sr-only">Progress planet: a spinning planet of hexagon cells, one per project task, above a table of the tasks. Clicking a cell opens its task in the table.</h2>
+<style>
+#hp .stage { position: relative; height: 580px; border-radius: 16px; overflow: hidden; background: #07060f; color: #ece8ff; }
+#hp.big .stage { height: 820px; }
+#hp .tools { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; z-index: 2; }
+#hp .tools button { width: 30px; height: 30px; padding: 0; justify-content: center; font-size: 17px; color: #ece8ff; background: rgba(255,255,255,0.06); border: 0.5px solid rgba(255,255,255,0.25); border-radius: 8px; display: flex; align-items: center; }
+#hp .tools button:hover { background: rgba(255,255,255,0.14); }
+#hp .tools .note { position: absolute; top: 2px; left: 100%; margin-left: 8px; width: 260px; font-size: 11px; line-height: 1.35; color: #a9a3c9; }
+#hp canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; display: block; }
+#hp .head { position: absolute; top: 18px; left: 0; right: 0; text-align: center; pointer-events: none; }
+#hp .head .fl { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 10px 16px 0; }
+#hp .fl button { font-size: 12px; padding: 3px 10px; color: #ece8ff; background: rgba(255,255,255,0.04); border: 0.5px solid rgba(255,255,255,0.22); border-radius: 8px; }
+#hp .fl button.on { background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.5); }
+#hp .tip { position: absolute; pointer-events: none; opacity: 0; transition: opacity .12s; max-width: 240px; padding: 8px 10px; border-radius: 8px; background: #1b1830; border: 0.5px solid rgba(255,255,255,0.25); font-size: 13px; line-height: 1.45; color: #ece8ff; }
+#hp .legend { position: absolute; left: 14px; right: 14px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: #a9a3c9; pointer-events: none; }
+#hp .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+#hp .grid { position: relative; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; padding: 8px; overflow-y: auto; border-radius: 12px; border: 0.5px solid var(--border); }
+#hp .card .row button.sure { color: var(--text-danger); border-color: var(--border-danger, #e24b4a); }
+#hp .card .row .note { font-size: 12px; color: var(--text-secondary); }
+#hp .card { border-radius: 12px; padding: 10px 12px; cursor: pointer; border: 1px solid var(--c); box-shadow: 0 0 6px var(--g), inset 0 0 10px var(--g); transition: box-shadow .2s, opacity .2s; min-width: 0; }
+#hp .card:hover { box-shadow: 0 0 12px var(--g), inset 0 0 14px var(--g); }
+#hp .card.open { grid-column: 1 / -1; cursor: default; box-shadow: 0 0 16px var(--g), inset 0 0 18px var(--g); }
+#hp .card.dim { opacity: 0.35; }
+#hp .card .top { display: flex; gap: 8px; align-items: flex-start; }
+#hp .card .nm { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; }
+#hp .card .meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+#hp .card .chev { font-size: 16px; color: var(--text-muted); }
+#hp .card .pen { border: none; background: none; padding: 0 4px; margin-left: 4px; color: var(--text-muted); cursor: pointer; font-size: 15px; line-height: 1; vertical-align: -1px; }
+#hp .card .pen:hover { color: var(--text-primary); }
+#hp .card .nmin { font: inherit; font-size: 14px; font-weight: 500; width: 100%; box-sizing: border-box; margin-bottom: 2px; }
+#hp .card textarea { width: 100%; min-height: 84px; resize: vertical; font: inherit; font-size: 13px; line-height: 1.5; margin-top: 10px; box-sizing: border-box; }
+#hp .card .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+#hp .card .row button, #hp .card .row select { font-size: 13px; }
+#hp .add { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+#hp .add .note { font-size: 12px; color: var(--text-secondary); }
+#hp .req { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
+#hp .req input { width: 100%; box-sizing: border-box; font-size: 12px; font-family: var(--font-mono); }
+#hp .tools .req { position: absolute; top: 36px; left: 0; width: 300px; margin: 0; padding: 8px 10px; border-radius: 8px; background: #1b1830; border: 0.5px solid rgba(255,255,255,0.25); color: #d4d0ee; }
+#hp .tools .req input { color: #ece8ff; background: rgba(255,255,255,0.06); border: 0.5px solid rgba(255,255,255,0.25); border-radius: 6px; padding: 4px 6px; height: auto; }
+#hp .err { font-size: 13px; color: var(--text-danger); min-height: 18px; margin-top: 4px; }
+</style>
+<div id="hp">
+  <div class="stage" id="stage">
+    <div class="tools"><button id="bigbtn" title="Fullscreen: show the planet and the table bigger" aria-label="Fullscreen"><i class="ti ti-maximize" aria-hidden="true"></i></button><button id="winbtn" title="Open in a browser window" aria-label="Open in a browser window"><i class="ti ti-external-link" aria-hidden="true"></i></button></div>
+    <canvas id="cv"></canvas>
+    <div class="head"><div id="prog" style="font-size: 28px; font-weight: 500;">Progress</div><div id="sub" style="font-size: 13px; color: #a9a3c9; margin-top: 2px;"></div><div class="fl" id="filters"></div></div>
+    <div class="tip" id="tip"></div>
+    <div class="legend"><span><i style="background:#7dd94a"></i>Done</span><span><i style="background:#4f9dff"></i>In progress</span><span><i style="background:#ff2f45"></i>Urgent</span><span><i style="background:#ff8a2a"></i>Normal</span><span><i style="background:#b04aa0"></i>Low</span><span><i style="background:#9a97ad"></i>No prompt</span><span style="margin-left: auto;">Drag to spin · click a cell to open its task</span></div>
+  </div>
+  <div class="add"><input id="newname" type="text" placeholder="Add a task" style="flex: 1; min-width: 160px;"><select id="newpri" title="Priority"><option value="0" selected>No priority</option><option value="1">Urgent</option><option value="2">Normal</option><option value="3">Low</option></select><button id="addbtn">Add task</button></div>
+  <div class="err" id="adderr"></div>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+// hexPlanet chat widget. The /hexplanet skill puts the project's tasks.json in place of the marker below.
+// It can't save anything itself: edits, new tasks and removals become a /hexplanet request in the chat box.
+const DATA = /*TASKS_JSON*/{"title":"Example","done":[],"doing":[],"todo":[]}/*END*/;
+// the skill also puts the address of this project's browser view here (its local server), for the window button
+const BROWSER_URL = /*BROWSER_URL*/""/*URL_END*/;
+for (const k of ["done", "doing", "todo"]) if (!Array.isArray(DATA[k])) DATA[k] = [];
+const MIN_CELLS = 12;
+const TASKS = DATA.done.map(d => ({ name: d.name, cat: d.cat || "General", done: true, finished: d.finished }))
+  .concat(DATA.doing.map(d => ({ name: d.name, cat: d.cat || "General", done: false, doing: true, pri: 0, started: d.started, prompt: d.prompt || ("Let's continue working on: " + d.name) })))
+  .concat(DATA.todo.map(d => ({ name: d.name, cat: d.cat || "General", done: false, added: !!d.added, level: d.pri || 0, pri: (d.added || !d.prompt) ? 4 : (d.pri || 2), noPrompt: !d.prompt, prompt: d.prompt || "" })));
+// tasks the user added (added: true) stay grey; once they have a prompt, their border takes the priority colour
+const PRI_COL = { 1: "#ff2f45", 2: "#ff8a2a", 3: "#b04aa0" }, PRI_EDGE = { 1: "#ff8c96", 2: "#ffb46a", 3: "#dc8ad0" };
+// copies text right away (inside the click, which some sandboxes require); true if the browser says it worked
+function copyNow(text) {
+  const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:absolute;left:-9999px;top:0";
+  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} ta.remove();
+  if (!ok) try { navigator.clipboard.writeText(text).catch(() => {}); } catch (e) {}
+  return ok;
+}
+// a request (or a task's prompt) for the chat. Some chat apps let a widget fill the message box (sendPrompt) and some
+// don't, and the widget can't tell which, so it does everything: tries sendPrompt, copies the text, and shows it
+// in a box under the buttons that can be selected and copied by hand.
+function ask(text, btn, lead) {
+  try { if (typeof sendPrompt === "function") sendPrompt(text); } catch (e) {}
+  const copied = copyNow(text);
+  showReq(btn, (lead || "") + (copied ? "Copied. Paste it into the chat (Ctrl+V) and send it:" : "Copy this into the chat and send it:"), text);
+}
+function showReq(btn, label, text) {
+  if (!btn) return;
+  const host = btn.closest(".row") || btn.parentNode; let r = host.querySelector(".req");
+  if (!r) { r = document.createElement("div"); r.className = "req"; r.innerHTML = '<span></span><input readonly>'; host.appendChild(r); }
+  r.querySelector("span").textContent = label; const inp = r.querySelector("input"); inp.value = text;
+  inp.onfocus = () => inp.select(); inp.onclick = e => { e.stopPropagation(); inp.select(); };
+}
+// removing takes two clicks: the button asks for confirmation for a few seconds
+function confirmThen(btn, fn) {
+  if (btn.classList.contains("sure")) { btn.classList.remove("sure"); btn.textContent = btn.dataset.label; fn(); return; }
+  btn.dataset.label = btn.textContent; btn.classList.add("sure"); btn.textContent = "Click again to remove";
+  setTimeout(() => { if (btn.isConnected && btn.classList.contains("sure")) { btn.classList.remove("sure"); btn.textContent = btn.dataset.label; } }, 3500);
+}
+const q = s => '"' + String(s).replace(/"/g, "'") + '"';
+
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function goldberg42() {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const IV = [[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]];
+  const IF = [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+  const verts = [], keys = new Map(), tris = [];
+  const vid = p => { p = norm(p); const k = p.map(x => x.toFixed(4)).join(","); if (!keys.has(k)) { keys.set(k, verts.length); verts.push(p); } return keys.get(k); };
+  for (const f of IF) {
+    const a = IV[f[0]], b = IV[f[1]], c = IV[f[2]], g = {};
+    for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2 - i; j++) g[i + "," + j] = vid([0, 1, 2].map(k => a[k] + (b[k] - a[k]) * i / 2 + (c[k] - a[k]) * j / 2));
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2 - i; j++) {
+      tris.push([g[i + "," + j], g[(i + 1) + "," + j], g[i + "," + (j + 1)]]);
+      if (i + j < 1) tris.push([g[(i + 1) + "," + j], g[(i + 1) + "," + (j + 1)], g[i + "," + (j + 1)]]);
+    }
+  }
+  return { verts, tris };
+}
+function fibonacci(n) {
+  const verts = [], ga = Math.PI * (3 - Math.sqrt(5)), tris = [];
+  for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y); verts.push([Math.cos(ga * i) * r, y, Math.sin(ga * i) * r]); }
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) {
+    const a = verts[i], b = verts[j], c = verts[k];
+    let nn = cross(sub(b, a), sub(c, a)), tri = [i, j, k];
+    if (dot(nn, a) < 0) { nn = [-nn[0], -nn[1], -nn[2]]; tri = [i, k, j]; }
+    let ok = true;
+    for (let m = 0; m < n && ok; m++) { if (m === i || m === j || m === k) continue; if (dot(nn, sub(verts[m], a)) > 1e-9) ok = false; }
+    if (ok) tris.push(tri);
+  }
+  return { verts, tris };
+}
+function build(count) {
+  const n = Math.max(count, MIN_CELLS);
+  const g = n === 42 ? goldberg42() : fibonacci(n);
+  const cells = g.verts.map(v => ({ c: v, corners: [], task: null }));
+  for (const tr of g.tris) {
+    const a = g.verts[tr[0]], b = g.verts[tr[1]], c = g.verts[tr[2]];
+    let m = norm(cross(sub(b, a), sub(c, a))); if (dot(m, a) < 0) m = [-m[0], -m[1], -m[2]];
+    for (const i of tr) cells[i].corners.push(m);
+  }
+  for (const cell of cells) {
+    const c = cell.c; let u = Math.abs(c[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]; const d = dot(u, c);
+    u = norm([u[0] - d * c[0], u[1] - d * c[1], u[2] - d * c[2]]); const w = cross(c, u);
+    const ang = p => Math.atan2(dot(p, w), dot(p, u));
+    cell.corners.sort((p, q) => ang(p) - ang(q));
+    cell.u = u; cell.w = w;
+    cell.r = 0.9 * cell.corners.reduce((s, p) => s + Math.hypot(...sub(p, c)), 0) / cell.corners.length;
+    cell.parts = [];
+    for (let k = 0; k < 4; k++) {
+      const dir = Math.random() * Math.PI * 2, amp = 0.18 + Math.random() * 0.22;
+      cell.parts.push({ a: (Math.random() - 0.5) * 0.7, b: (Math.random() - 0.5) * 0.7, dx: Math.cos(dir) * amp, dy: Math.sin(dir) * amp,
+        sp: 0.22 + Math.random() * 0.25, ph: Math.random() * 6.28, tw: 0.6 + Math.random() * 1.2, s: 0.6 + Math.random() * 0.7 });
+    }
+  }
+  const order = cells.map((c, i) => i).sort((a, b) => cells[b].c[1] - cells[a].c[1]);
+  const sorted = TASKS.filter(t => t.done).concat(TASKS.filter(t => !t.done).sort((a, b) => a.pri - b.pri));
+  order.forEach((ci, k) => { if (k < sorted.length) { cells[ci].task = sorted[k]; sorted[k].cell = cells[ci]; } });
+  return cells;
+}
+let cells = build(TASKS.length);
+
+let filter = "All", openName = null;
+const priName = { 1: "Urgent", 2: "Normal", 3: "Low" };
+function fmtDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); if (!m) return "";
+  const d = new Date(+m[1], m[2] - 1, +m[3]), o = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  return d.toLocaleDateString(undefined, o);
+}
+function status(t) {
+  if (t.done) return "Done" + (fmtDate(t.finished) ? " · " + fmtDate(t.finished) : "");
+  if (t.doing) return "In progress" + (fmtDate(t.started) ? " · since " + fmtDate(t.started) : "");
+  if (t.added) return t.prompt ? (t.level ? priName[t.level] : "No priority") : "No prompt yet";
+  if (t.noPrompt) return "No prompt yet";
+  return priName[t.pri];
+}
+const matches = t => !!t && (filter === "All" || t.cat === filter);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function cardColor(t) { return t.done ? "#5fb83a" : t.doing ? "#3f8cff" : t.added ? (t.prompt && t.level ? PRI_COL[t.level] : "#9a97ad") : t.noPrompt ? "#9a97ad" : t.pri === 1 ? "#ff2f45" : t.pri === 2 ? "#ff8a2a" : "#b04aa0"; }
+function hexA(h, a) { const n = parseInt(h.slice(1), 16); return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
+function renderHeader() {
+  const d = TASKS.filter(t => t.done).length;
+  document.getElementById("prog").textContent = "Progress " + (TASKS.length ? Math.round(d / TASKS.length * 100) : 0) + " %";
+  document.getElementById("sub").textContent = DATA.title + " · " + d + " of " + TASKS.length + " tasks done";
+  const f = document.getElementById("filters"); f.innerHTML = "";
+  for (const c of ["All"].concat([...new Set(TASKS.map(t => t.cat))])) {
+    const b = document.createElement("button"); b.textContent = c; if (c === filter) b.className = "on";
+    b.onclick = () => { filter = filter === c ? "All" : c; renderHeader(); renderGrid(); }; f.appendChild(b);
+  }
+}
+function renderGrid() {
+  const G = document.getElementById("grid"); G.innerHTML = "";
+  const items = TASKS.filter(t => !t.done).sort((a, b) => a.pri - b.pri).concat(TASKS.filter(t => t.done));
+  for (const t of items) {
+    const open = t.name === openName, col = cardColor(t);
+    const c = document.createElement("div"); c.className = "card" + (open ? " open" : "") + (matches(t) ? "" : " dim");
+    c.style.setProperty("--c", hexA(col, 0.85)); c.style.setProperty("--g", hexA(col, 0.28)); c.style.background = hexA(t.added || t.noPrompt ? "#9a97ad" : col, 0.06);
+    c.innerHTML = '<div class="top"><div class="nm"><span class="nmt">' + esc(t.name) + "</span>"
+      + (open ? '<button class="pen" title="Rename" aria-label="Rename this task"><i class="ti ti-pencil" aria-hidden="true"></i></button>' : "") + '<div class="meta">' + esc(t.cat) + " · " + esc(status(t)) + '</div></div><i class="ti ti-chevron-' + (open ? "up" : "down") + ' chev" aria-hidden="true"></i></div>';
+    if (open) c.querySelector(".top").onclick = () => toggle(t.name); else c.onclick = () => toggle(t.name);
+    if (open) { c.appendChild(body(t)); c.querySelector(".pen").onclick = e => { e.stopPropagation(); startRename(t, c); }; }
+    t.el = c; G.appendChild(c);
+  }
+  fitGrid();
+}
+// the pencil next to an open task's name turns it into a text box; Enter or clicking away keeps the new name
+function startRename(t, c) {
+  const span = c.querySelector(".nmt"), pen = c.querySelector(".pen"), inp = document.createElement("input");
+  inp.className = "nmin"; inp.value = t.name; inp.title = "Enter to keep, Esc to cancel";
+  span.replaceWith(inp); pen.hidden = true; inp.focus(); inp.select();
+  let done = false;
+  const finish = keep => {
+    if (done) return; const name = inp.value.trim();
+    if (keep && name && name !== t.name && TASKS.some(x => x !== t && x.name.toLowerCase() === name.toLowerCase())) { inp.setCustomValidity("There's already a task with that name"); inp.reportValidity(); return; }
+    done = true;
+    if (!keep || !name || name === t.name) { renderGrid(); return; }
+    const old = t.name; t.name = name; openName = name; renderGrid();
+    if (!t.local) ask("/hexplanet Rename the task " + q(old) + " to " + q(name) + " in the chat planet.", t.el.querySelector(".row button"));
+  };
+  inp.onclick = e => e.stopPropagation();
+  inp.oninput = () => inp.setCustomValidity("");
+  inp.onkeydown = e => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
+  inp.onblur = () => finish(true);
+}
+// the table shows 3 rows at a time and scrolls; an open card always fits whole
+function fitGrid() {
+  const G = document.getElementById("grid"), cs = [...G.children]; if (!cs.length) return;
+  const tops = [...new Set(cs.map(c => c.offsetTop))].sort((a, b) => a - b);
+  const rows = document.getElementById("hp").classList.contains("big") ? 6 : 3;   // expanded view shows twice as many rows
+  let h = tops.length > rows ? tops[rows] - 10 + 8 : G.scrollHeight;
+  const open = G.querySelector(".card.open"); if (open) h = Math.max(h, open.offsetHeight + 16);
+  G.style.maxHeight = h + 1 + "px";
+}
+window.addEventListener("resize", () => fitGrid());
+function body(t) {
+  const b = document.createElement("div");
+  const lvText = v => v ? "priority: " + priName[v] : "no priority";
+  const prisel = (v, none) => '<select data-k="pri" title="Priority">' + (none ? '<option value="0"' + (v ? "" : " selected") + ">No priority</option>" : "")
+    + [1, 2, 3].map(i => '<option value="' + i + '"' + (v === i ? " selected" : "") + ">" + priName[i] + "</option>").join("") + "</select>";
+  const rm = '<span style="flex: 1"></span><button data-k="rm">Remove' + (t.local ? "" : " ↗") + "</button>";
+  const cur = t.added ? t.level : t.pri;   // tasks the user added may have no priority (0)
+  if (t.done) {
+    b.innerHTML = '<div class="row"><span style="font-size: 13px; color: var(--text-secondary);">' + (fmtDate(t.finished) ? "Finished " + fmtDate(t.finished) : "Done") + "</span>" + rm + "</div>";
+  } else if (t.noPrompt) {
+    b.innerHTML = '<textarea placeholder="Write the prompt yourself, or let Claude write it"></textarea><div class="row">' + prisel(t.added ? t.level : (t.level || 2), t.added)
+      + '<button data-k="gen">Generate prompt ↗</button><button data-k="save">Save my prompt ↗</button>' + (t.local ? '<button data-k="bare">Add without prompt ↗</button>' : "") + rm + "</div>";
+  } else {
+    b.innerHTML = '<textarea></textarea><div class="row">' + (t.doing ? '<span style="font-size: 13px; color: var(--text-secondary);">' + (fmtDate(t.started) ? "Started " + fmtDate(t.started) : "In progress") + "</span>" : prisel(cur, t.added))
+      + '<button data-k="use">Start this task ↗</button><button data-k="save" hidden>Save changes ↗</button>' + rm + "</div>";
+    b.querySelector("textarea").value = t.prompt;
+  }
+  const $ = k => b.querySelector('[data-k="' + k + '"]'), ta = b.querySelector("textarea"), sel = $("pri");
+  const pri = () => sel ? +sel.value : cur;
+  if (!t.noPrompt && ta) { const upd = () => { $("save").hidden = ta.value.trim() === t.prompt && pri() === cur; }; ta.oninput = upd; if (sel) sel.onchange = upd; }
+  if ($("use")) $("use").onclick = e => ask(ta.value.trim(), e.currentTarget);
+  // a task added in this widget isn't in tasks.json yet, so its requests ask Claude to add it
+  if ($("gen")) $("gen").onclick = e => ask(t.local
+    ? "/hexplanet Add the task " + q(t.name) + " (" + lvText(pri()) + ") to the chat planet and write its prompt."
+    : "/hexplanet Write the prompt for the task " + q(t.name) + " (" + lvText(pri()) + ") in the chat planet.", e.currentTarget);
+  if ($("bare")) $("bare").onclick = e => ask("/hexplanet Add the task " + q(t.name) + " (" + lvText(pri()) + ") to the chat planet without a prompt.", e.currentTarget);
+  if ($("save")) $("save").onclick = e => { const btn = e.currentTarget;
+    const p = ta.value.trim(); if (!p) { ta.focus(); ta.placeholder = "Type a prompt first"; return; }
+    ask(t.local ? "/hexplanet Add the task " + q(t.name) + " (" + lvText(pri()) + ") to the chat planet with this prompt: " + p
+      : "/hexplanet Update the task " + q(t.name) + " in the chat planet" + (sel ? " (" + lvText(pri()) + ")" : "") + ". New prompt: " + p, btn);
+  };
+  if ($("rm")) $("rm").onclick = e => { const btn = e.currentTarget; confirmThen(btn, () => {
+    // it leaves the planet right away and the card closes; a saved task also needs Claude to delete it from tasks.json
+    TASKS.splice(TASKS.indexOf(t), 1); openName = null; cells = build(TASKS.length); renderHeader(); renderGrid();
+    if (!t.local) ask("/hexplanet Remove the task " + q(t.name) + " from the chat planet.", document.getElementById("addbtn"), "Removed. ");
+  }); };
+  return b;
+}
+function toggle(name) {
+  openName = openName === name ? null : name; renderGrid();
+  const t = TASKS.find(x => x.name === openName);
+  if (t) {
+    if (t.cell) focusCell(t.cell);
+    const G = document.getElementById("grid"); G.scrollTop = t.el.offsetTop - 8;   // instant: a smooth scroll here would be cancelled by the page scroll below
+    G.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+document.getElementById("addbtn").onclick = () => {
+  const inp = document.getElementById("newname"), err = document.getElementById("adderr"), name = inp.value.trim();
+  if (!name) { err.textContent = "Type a task name first"; return; }
+  if (TASKS.some(t => t.name.toLowerCase() === name.toLowerCase())) { err.textContent = "There's already a task with that name"; return; }
+  // it shows up right away (grey); its card then offers how to get a prompt, and only those buttons ask Claude to save it
+  const t = { name, cat: "New", done: false, added: true, local: true, level: +document.getElementById("newpri").value, pri: 4, noPrompt: true, prompt: "" };
+  TASKS.push(t); cells = build(TASKS.length); renderHeader(); inp.value = ""; openName = null; toggle(name);
+};
+document.getElementById("newname").oninput = () => { document.getElementById("adderr").textContent = ""; };
+document.getElementById("newname").onkeydown = e => { if (e.key === "Enter") document.getElementById("addbtn").click(); };
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), tip = document.getElementById("tip");
+let W = 0, H = 0;
+function size() { const dpr = window.devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+size(); window.addEventListener("resize", size);
+const stars = []; for (let i = 0; i < 260; i++) stars.push([Math.random(), Math.random(), Math.random() * 1.4 + 0.3, Math.random() * 6.28]);
+const mul = (A, B) => A.map(r => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+const rotY = a => [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]];
+const rotX = a => [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]];
+const ap = (M, v) => [dot(M[0], v), dot(M[1], v), dot(M[2], v)];
+function ortho(M) { const a = norm(M[0]); const b = norm(sub(M[1], a.map(x => x * dot(a, M[1])))); return [a, b, cross(a, b)]; }
+let R = mul(rotX(0.35), [[1, 0, 0], [0, 1, 0], [0, 0, 1]]), target = null;
+function focusCell(cell) { const c = cell.c; const up = Math.abs(c[1]) < 0.95 ? [0, 1, 0] : [0, 0, 1]; const x = norm(cross(up, c)); target = [x, cross(c, x), c]; hoverCell = cell; }
+const Lt = norm([-0.5, 0.6, 0.8]);
+const rgba = (hex, k, a) => { const n = parseInt(hex.slice(1), 16); return "rgba(" + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(x => Math.min(255, Math.round(x * k))).join(",") + "," + a + ")"; };
+function colors(t) { if (!t) return ["#4a4766", "#7a76a0"]; if (t.done) return ["#5fb83a", "#b5ff7a"]; if (t.doing) return ["#2f74d8", "#8cc8ff"]; if (t.added) return ["#6f6c82", t.prompt && t.level ? PRI_EDGE[t.level] : "#cfcce0"]; if (t.noPrompt) return ["#6f6c82", "#cfcce0"]; if (t.pri === 1) return ["#ff2236", "#ff8c96"]; if (t.pri === 2) return ["#e8701c", "#ffb46a"]; return ["#8c3a84", "#dc8ad0"]; }
+const SPRITES = {};
+function sprite(hex) {
+  if (SPRITES[hex]) return SPRITES[hex];
+  const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.15, rgba(hex, 1, 0.9)); gr.addColorStop(0.45, rgba(hex, 1, 0.22)); gr.addColorStop(1, rgba(hex, 1, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return SPRITES[hex] = c;
+}
+function neon(t) { if (!t) return "#a29cff"; if (t.done) return "#6dffc8"; if (t.doing) return "#5fe0ff"; if (t.added) return "#e8e6f8"; if (t.noPrompt) return "#e8e6f8"; if (t.pri === 1) return "#ff4f6a"; if (t.pri === 2) return "#ffc04f"; return "#f08aff"; }
+const LS = norm([-0.5, -0.6, 0]);   // the light's direction on screen, for the bevel highlight
+let drawn = [], hoverCell = null, drag = null, time = 0;
+let overPlanet = false, speed = 0.003, disc = { x: 0, y: 0, r: 0 };   // the planet on screen, for the hover slowdown
+const METEOR_EVERY = 20000;
+let meteor = null, nextMeteor = performance.now() + 5000;
+function drawMeteor() {
+  const now = performance.now();
+  if (!meteor && now >= nextMeteor) {
+    const left = Math.random() < 0.5, ang = (left ? 0.38 : Math.PI - 0.38) + (Math.random() - 0.5) * 0.3;
+    meteor = { x: W * (left ? 0.05 + Math.random() * 0.4 : 0.55 + Math.random() * 0.4), y: H * Math.random() * 0.35,
+      dx: Math.cos(ang), dy: Math.sin(ang), t0: now, dur: 1200 + Math.random() * 500,
+      dist: Math.min(W, H) * (0.45 + Math.random() * 0.2), len: 110 + Math.random() * 90 };
+    nextMeteor = now + METEOR_EVERY;
+  }
+  if (!meteor) return;
+  const p = (now - meteor.t0) / meteor.dur; if (p >= 1) { meteor = null; return; }
+  const e = 1 - (1 - p) * (1 - p), fade = Math.sin(Math.PI * p);   // eases out; fades in, then out
+  const hx = meteor.x + meteor.dx * meteor.dist * e, hy = meteor.y + meteor.dy * meteor.dist * e;
+  const tl = meteor.len * (0.4 + 0.6 * fade), tx = hx - meteor.dx * tl, ty = hy - meteor.dy * tl;
+  const g = ctx.createLinearGradient(hx, hy, tx, ty);
+  g.addColorStop(0, "rgba(235,245,255," + (0.85 * fade).toFixed(3) + ")"); g.addColorStop(0.3, "rgba(150,200,255," + (0.35 * fade).toFixed(3) + ")"); g.addColorStop(1, "rgba(120,160,255,0)");
+  ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.lineCap = "butt";
+  ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade;
+  ctx.drawImage(sprite("#bfe0ff"), hx - 7, hy - 7, 14, 14);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+}
+function frame() {
+  time += 0.016;
+  if (target) {
+    R = ortho(R.map((r, i) => r.map((x, j) => x + (target[i][j] - x) * 0.12)));
+    if (Math.abs(R[2][0] - target[2][0]) + Math.abs(R[2][1] - target[2][1]) + Math.abs(R[2][2] - target[2][2]) < 0.002) target = null;
+  } else if (!drag) {
+    speed += ((overPlanet ? 0.0006 : 0.003) - speed) * 0.08;   // ease to a crawl while the mouse is over the planet
+    R = mul(rotY(speed), R);
+  }
+  ctx.fillStyle = "#07060f"; ctx.fillRect(0, 0, W, H);
+  for (const s of stars) { ctx.fillStyle = "rgba(220,215,255," + (0.35 + 0.35 * Math.sin(time * 1.5 + s[3])) + ")"; ctx.fillRect(s[0] * W, s[1] * H, s[2], s[2]); }
+  drawMeteor();
+  const rad = Math.min(W, H - 150) * 0.42, cx = W / 2, cy = H / 2 + 50;   // the title and filters sit above the planet
+  disc = { x: cx, y: cy, r: rad };
+  drawn = [];
+  for (const cell of cells) {
+    const n = ap(R, cell.c);
+    const pts = cell.corners.map(p => { const q = ap(R, p); return [cx + (n[0] + (q[0] - n[0]) * 0.9) * rad, cy - (n[1] + (q[1] - n[1]) * 0.9) * rad]; });
+    drawn.push({ cell, n, pts });
+  }
+  drawn.sort((a, b) => a.n[2] - b.n[2]);
+  for (const d of drawn) {
+    const t = d.cell.task, on = t ? matches(t) : filter === "All", hv = hoverCell === d.cell;
+    const [fill, edge] = colors(t);
+    let lit = 0.5 + 0.5 * Math.max(0, dot(d.n, Lt)); if (t && !t.done && t.pri === 1) lit *= 1 + 0.22 * Math.sin(time * 4);
+    const path = (k) => { ctx.beginPath(); d.pts.forEach((p, i) => { const x = c0[0] + (p[0] - c0[0]) * k, y = c0[1] + (p[1] - c0[1]) * k; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); };
+    const c0 = [cx + d.n[0] * rad, cy - d.n[1] * rad];
+    ctx.lineJoin = "round";
+    path(1);
+    let vis = Math.min(1, Math.max(0, (d.n[2] + 0.04) / 0.34)); vis = vis * vis * (3 - 2 * vis);
+    if (vis < 1) { ctx.globalAlpha = 1 - vis; ctx.fillStyle = rgba(fill, 0.6, on ? 0.07 : 0.03); ctx.fill(); ctx.strokeStyle = rgba(edge, 1, on ? 0.18 : 0.06); ctx.lineWidth = 1; ctx.stroke(); }
+    if (vis <= 0) { ctx.globalAlpha = 1; continue; }
+    ctx.globalAlpha = vis;
+    const face = Math.max(0.15, d.n[2]);   // cells near the rim are seen edge-on: thinner glow
+    let sr = 0; for (const p of d.pts) sr = Math.max(sr, Math.hypot(p[0] - c0[0], p[1] - c0[1]));
+    const k = lit * (hv ? 1.25 : 1), al = on ? (hv ? 0.85 : 0.6) : 0.1;
+    const gr = ctx.createRadialGradient(c0[0] + LS[0] * sr * 0.35, c0[1] + LS[1] * sr * 0.35, 0, c0[0], c0[1], sr);
+    gr.addColorStop(0, rgba(fill, k * 1.2, al * 0.8)); gr.addColorStop(0.55, rgba(fill, k * 0.72, al * 0.75)); gr.addColorStop(0.9, rgba(fill, k * 1.05, al)); gr.addColorStop(1, rgba(edge, k, al));
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.globalCompositeOperation = "lighter";
+    const spr = sprite(neon(t)), cell = d.cell, cr = cell.r * rad;
+    for (const q of cell.parts) {
+      const s = Math.sin(time * q.sp + q.ph);
+      let a = q.a + q.dx * s, b = q.b + q.dy * s + 0.05 * Math.sin(time * q.sp * 1.7 + q.ph * 2);
+      const l = Math.hypot(a, b); if (l > 0.62) { a *= 0.62 / l; b *= 0.62 / l; }
+      const v = ap(R, [0, 1, 2].map(i => cell.c[i] + (cell.u[i] * a + cell.w[i] * b) * cell.r));
+      const sz = Math.max(5, cr * 0.2) * q.s;
+      ctx.globalAlpha = vis * (on ? (hv ? 0.6 : 0.32) : 0.06) * (0.55 + 0.45 * Math.sin(time * q.tw + q.ph * 3)) * face;
+      ctx.drawImage(spr, cx + v[0] * rad - sz / 2, cy - v[1] * rad - sz / 2, sz, sz);
+    }
+    ctx.restore();
+    path(0.74); ctx.strokeStyle = rgba(edge, 1, on ? (hv ? 0.3 : 0.13) : 0.03); ctx.lineWidth = 0.8; ctx.stroke();
+    path(1);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = rgba(edge, 1, on ? (hv ? 0.4 : 0.16) : 0.03); ctx.lineWidth = (hv ? 8 : 5) * face; ctx.stroke();
+    ctx.strokeStyle = rgba(edge, 1, on ? (hv ? 0.35 : 0.14) : 0.03); ctx.lineWidth = (hv ? 3.5 : 2.4) * face; ctx.stroke();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = rgba(edge, 1.1, on ? (hv ? 1 : 0.9) : 0.2); ctx.lineWidth = hv ? 1.8 : 1.1; ctx.stroke();
+    if (on) {
+      ctx.lineCap = "round";
+      for (let i = 0; i < d.pts.length; i++) {
+        const p = d.pts[i], q = d.pts[(i + 1) % d.pts.length], mx = (p[0] + q[0]) / 2 - c0[0], my = (p[1] + q[1]) / 2 - c0[1];
+        const f = (mx * LS[0] + my * LS[1]) / (Math.hypot(mx, my) || 1);
+        if (f < 0.25) continue;
+        ctx.beginPath(); ctx.moveTo(p[0] + (q[0] - p[0]) * 0.12, p[1] + (q[1] - p[1]) * 0.12); ctx.lineTo(p[0] + (q[0] - p[0]) * 0.88, p[1] + (q[1] - p[1]) * 0.88);
+        ctx.strokeStyle = "rgba(255,255,255," + (0.45 * (f - 0.25) * face * (hv ? 1.5 : 1)).toFixed(3) + ")"; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.lineCap = "butt";
+    }
+    ctx.globalAlpha = 1;
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+
+function inside(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if (((a[1] > p[1]) !== (b[1] > p[1])) && (p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0])) c = !c; } return c; }
+function pick(x, y) { for (let i = drawn.length - 1; i >= 0; i--) { if (drawn[i].n[2] < 0.02) break; if (inside([x, y], drawn[i].pts)) return drawn[i]; } return null; }
+function pos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+const SPIN = 0.008;   // the surface follows the mouse, like grabbing a globe
+cv.addEventListener("pointerdown", e => { drag = { p: pos(e), moved: false }; target = null; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; });
+cv.addEventListener("pointermove", e => {
+  const p = pos(e);
+  overPlanet = Math.hypot(p[0] - disc.x, p[1] - disc.y) <= disc.r * 1.03;
+  if (drag) {
+    const dx = p[0] - drag.p[0], dy = p[1] - drag.p[1];
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    R = ortho(mul(rotX(dy * SPIN), mul(rotY(dx * SPIN), R)));
+    drag.p = p; tip.style.opacity = 0; hoverCell = null; return;
+  }
+  const h = pick(p[0], p[1]); hoverCell = h ? h.cell : null;
+  const t = h && h.cell.task;
+  if (t) {
+    const when = t.done ? (fmtDate(t.finished) && "Finished " + fmtDate(t.finished)) : t.doing ? (fmtDate(t.started) && "Started " + fmtDate(t.started)) : "";
+    const state = t.done ? "<span style='color:#9dff6a'>Done</span>" : t.doing ? "<span style='color:#8cc8ff'>In progress</span>" : t.added ? "<span style='color:" + colors(t)[1] + "'>" + esc(status(t)) + "</span>" : t.noPrompt ? "<span style='color:#cfcce0'>No prompt yet</span>" : "<span style='color:" + colors(t)[1] + "'>Priority: " + priName[t.pri] + "</span>";
+    tip.innerHTML = "<div style='font-weight:500'>" + esc(t.name) + "</div><div style='color:#a9a3c9'>" + esc(t.cat) + " · " + state + "</div>"
+      + (when ? "<div style='color:#d4d0ee'>" + esc(when) + "</div>" : "")
+      + "<div style='color:#77729a;margin-top:4px'>Click to open its task</div>";
+    let tx = p[0] + 16, ty = p[1] + 16; if (tx > W - 270) tx = p[0] - 270; if (ty > H - 100) ty = p[1] - 100;
+    tip.style.left = tx + "px"; tip.style.top = ty + "px"; tip.style.opacity = 1; cv.style.cursor = "pointer";
+  } else { tip.style.opacity = 0; cv.style.cursor = "grab"; }
+});
+cv.addEventListener("pointerup", e => {
+  const p = pos(e); const wasDrag = drag && drag.moved; drag = null; cv.style.cursor = "grab";
+  if (wasDrag) return; const h = pick(p[0], p[1]); const t = h && h.cell.task; if (t && openName !== t.name) toggle(t.name);
+});
+cv.addEventListener("pointerleave", () => { hoverCell = null; overPlanet = false; tip.style.opacity = 0; });
+// Expand: a bigger planet and more rows, right here (a chat widget can't go fullscreen). Open in window: asks Claude to open the browser view.
+document.getElementById("bigbtn").onclick = e => {
+  const hp = document.getElementById("hp"), big = hp.classList.toggle("big"), b = e.currentTarget;
+  b.querySelector("i").className = "ti ti-" + (big ? "minimize" : "maximize"); b.title = big ? "Exit fullscreen" : "Fullscreen: show the planet and the table bigger"; b.setAttribute("aria-label", big ? "Exit fullscreen" : "Fullscreen");
+  size(); fitGrid();
+};
+// chat apps may block widgets from opening windows, so this also copies the planet's address and shows it, to paste
+// into any browser; a second click hides the box. Without an address it gives the "/hexplanet browser" request.
+document.getElementById("winbtn").onclick = e => {
+  const b = e.currentTarget, old = b.parentNode.querySelector(".req");
+  if (old) { old.remove(); return; }
+  if (!BROWSER_URL) { ask("/hexplanet browser", b); return; }
+  try { if (typeof openLink === "function") openLink(BROWSER_URL); else window.open(BROWSER_URL, "_blank"); } catch (x) {}
+  const copied = copyNow(BROWSER_URL);
+  showReq(b, (copied ? "Copied the planet's address." : "The planet's address:") + " Paste it into your browser, or send /hexplanet browser to Claude.", BROWSER_URL);
+};
+renderHeader(); renderGrid();
+</script>

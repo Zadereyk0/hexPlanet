@@ -54,11 +54,19 @@ and `/hexplanet` is available.
 
 ## Where it opens
 
-- **Claude Code desktop app:** in the built-in browser pane, next to the chat.
-- **Claude Code in a terminal:** Claude starts the small local server and gives you a `http://localhost` link
-  to open in your browser.
+- **In the chat (always, in the desktop app):** Claude shows the planet right in the conversation, with a table
+  of task cards under it, 3 rows at a time. Clicking a hexagon opens its card with the full prompt; clicking a
+  card spins the planet to it, and the pencil next to an open task's name renames it. The fullscreen icon shows it bigger
+  right in the chat; the window icon copies the planet's local address to paste into any browser (Claude starts its small local server). New tasks appear on the planet
+  as soon as you add them. The chat view can't save
+  files, so its buttons (start a task, save a prompt, add or remove a task) copy a `/hexplanet` request (and show it in a box);
+  paste it into the chat and send it, and Claude updates `tasks.json` and shows the planet again.
+- **In the browser (only if you ask, e.g. `/hexplanet browser`):** the built-in browser pane in the desktop app.
+  This view saves changes to `tasks.json` itself and updates live.
+- **Claude Code in a terminal** (no chat view there): Claude starts the small local server and gives you a
+  `http://localhost` link to open in your browser.
 
-The page has to come from a local web server (`serve.ps1`) because browsers won't let a page read `tasks.json`
+The browser page has to come from a local web server (`serve.ps1`) because browsers won't let a page read `tasks.json`
 straight from your disk. The server only listens on `localhost`, so nothing is reachable from other computers.
 It can write exactly one file, `tasks.json`, and only when the request comes from the planet page itself (other
 websites open in your browser can't). The previous version is kept as `tasks.json.bak`.

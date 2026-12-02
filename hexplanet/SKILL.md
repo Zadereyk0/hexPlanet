@@ -1,31 +1,49 @@
 ---
 name: hexplanet
-description: Create or open the "progress planet" for the current project - a spinning planet of hexagon cells, one per task, green for done, blue for in progress and red for to do, where clicking a blue or red cell copies a ready-made prompt. Use when the user types /hexplanet or asks to see or make the progress planet / hexagon task map. If the project already has one, open it (updating tasks first); otherwise build one from this chat and the project, then open it.
+description: Create or open the "progress planet" for the current project - a spinning planet of hexagon cells, one per task, green for done, blue for in progress and red for to do, where clicking a cell gives a ready-made prompt. Always opens in the chat (planet plus task table); the browser pane only when asked. Use when the user types /hexplanet (also /hexplanet browser) or asks to see or make the progress planet / hexagon task map, or sends a /hexplanet request from the planet (write, add, update or remove a task). If the project already has one, open it (updating tasks first); otherwise build one from this chat and the project, then open it.
 ---
 
 # /hexplanet: the progress planet
 
 Each project gets its own planet in `<project>/.claude/hexplanet/`:
 - `tasks.json` — the task list (the only file with project content)
-- `index.html` — the page, copied from this skill's `planet.html`
+- `index.html` — the browser page, copied from this skill's `planet.html` (the chat view uses `widget.html` and
+  needs no file in the project)
 
 The page is served over `http://localhost` by this skill's `serve.ps1`, because browsers (and Claude Code's
 browser pane) can't load the task list from a file on disk. The page also **writes** `tasks.json` through
 that server when the user adds a task, writes a prompt or removes a task, and it reloads by itself when the file
 changes. So always read `tasks.json` fresh right before you change it, and never bring back a task the user removed.
 
-## 0. A request from the planet page
+## 0. A request from the planet
 
-The page's **Generate prompt** button copies a request like
-`/hexplanet Write the prompt for the new task "Offline mode" (priority: Normal).` When you get one:
+The planet's buttons copy requests like these (and show them to copy by hand); the user pastes and sends them. Do what the request says to
+`<project>/.claude/hexplanet/tasks.json` (read it fresh first), change nothing else, and skip steps 1–5:
 
-1. Find that task in `todo` in `<project>/.claude/hexplanet/tasks.json` (it has no `prompt` yet). If it isn't
-   there (it was saved only in the user's browser), add it to `todo`.
-2. Read enough of the project to understand the task, then give it a `prompt` (rules in step 2), the priority
-   the request names as `pri` (Urgent 1, Normal 2, Low 3), and a fitting `cat` from the planet's existing
-   categories in place of `New`. Change nothing else in the file.
-3. Reply in one or two lines with the prompt you wrote. The open page picks the change up within a few seconds,
-   so don't reopen it unless the user asks.
+Tasks the user adds on the planet carry `"added": true`. Keep that flag on them for good (the planet always draws
+them grey, with a border in their priority colour once they have a prompt), and never set it on tasks you add
+yourself in steps 1–2. Priority words map to `pri`: Urgent 1, Normal 2, Low 3; **"no priority"** means leave
+`pri` out (remove it if present).
+
+- `Write the prompt for the (new) task "X" (priority: P / no priority)`: find X in `todo` (it has no `prompt`
+  yet; if it isn't there, it was saved only in the user's browser, so add it with `"added": true`). Read enough
+  of the project to understand it, then give it a `prompt` (rules in step 2), `pri` as above, and a fitting
+  `cat` from the planet's existing categories in place of `New`.
+- `Add the task "X" (priority: P / no priority) to the chat planet` followed by **"and write its prompt"**,
+  **"with this prompt: ..."** or **"without a prompt"**: add X to `todo` with `"added": true` and `pri` as above;
+  then write its prompt and pick a `cat` as above, or use the given prompt exactly as written (and pick a `cat`),
+  or leave the prompt out and use `cat` `New`.
+- `Update the task "X" (priority: P / no priority). New prompt: ...`: set that task's `prompt` to the text after
+  "New prompt:" exactly as given, and its `pri` as above if a priority is named.
+- `Rename the task "X" to "Y"`: change that task's `name` from X to Y and change nothing else about it.
+- `Remove the task "X"`: delete it from whichever list holds it.
+
+Reply in one or two lines (for a written prompt, show it). Then:
+- If the request says **"chat planet"**, show the planet in the chat again (chat mode, step 4) so the user sees
+  the change.
+- A bare `/hexplanet browser` (the chat planet's **Open in window** button) means: open the browser view (steps 3
+  and 4), updating tasks first as in step 1.
+- Otherwise it came from the browser page, which picks the change up within a few seconds: don't reopen it.
 
 `<project>` is the session's working directory. `<skill>` is the folder holding this file
 (usually `~/.claude/skills/hexplanet`). Use absolute paths in launch.json.
@@ -60,7 +78,7 @@ Write `<project>/.claude/hexplanet/tasks.json` (UTF-8):
 ```
 
 On the planet `done` is green, `doing` blue, and `todo` red, orange or plum by priority. A `todo` without a
-`prompt` is grey: tasks the user added on the page start that way. Hovering a cell shows its finished or started
+`prompt` is grey, and so is any task with `"added": true` (added by the user on the planet; see step 0). Hovering a cell shows its finished or started
 date, or its priority (Urgent / Normal / Low).
 
 Rules:
@@ -81,7 +99,10 @@ Rules:
 
 Then copy `<skill>/planet.html` to `<project>/.claude/hexplanet/index.html`.
 
-## 3. Pick the port and the launcher
+## 3. Pick the port and the launcher (browser view only)
+
+**The planet always opens in the chat** (step 4). Do this step only when the browser view is used: the user
+asked for it ("in the browser", `/hexplanet browser`), or you have no `show_widget` tool. Otherwise skip to step 4.
 
 Pick `<port>` once per project: 8700 + (sum of the character codes of the project path mod 100). If that port
 is already listening for something else, use the next free one. The PowerShell runtime is `powershell` on
@@ -106,14 +127,31 @@ project: tell the user and offer to remove it.
 
 ## 4. Open it
 
-- **Browser pane:** call `mcp__Claude_Browser__preview_start` with name `hexplanet`. If it reports the server
-  was reused, call `mcp__Claude_Browser__navigate` to `http://localhost:<port>/` so the latest tasks show.
-- **No browser pane (terminal Claude Code):** if nothing is listening on `<port>` yet, start the server in the
-  background (`<runtime> -NoProfile -ExecutionPolicy Bypass -File <skill>/serve.ps1 -Root <project>/.claude/hexplanet -Port <port>`,
-  run in the background), then tell the user to open `http://localhost:<port>/` in their browser.
+- **In the chat — always, by default.** Whenever you have the `show_widget` tool (visualize; call its `read_me`
+  first if this conversation hasn't), show the planet in the chat, for every `/hexplanet` and every step 0
+  request; never open the browser pane unless the user asks for the browser. Read `<skill>/widget.html` and
+  `tasks.json`, replace the placeholder between `/*TASKS_JSON*/` and `/*END*/` (keep both markers) with the
+  contents of `tasks.json` on one line, and call `show_widget` with the result as `widget_code` (title
+  `hexplanet_<project>`). Send it unchanged otherwise: it is the planet with the task table under it, and they
+  work together in one widget. The chat planet can't save: its buttons copy the step 0 requests for the user to paste into the chat (chat apps may block widgets from filling the message box or opening windows, so copying is the route that works). Its window button copies the browser view's address.
+  **Its window button** opens the browser view in the user's browser, so before showing it: pick `<port>` as in
+  step 3, make sure `<project>/.claude/hexplanet/index.html` is a fresh copy of `<skill>/planet.html`, and if
+  nothing is listening on `<port>` yet, start the server in the background
+  (`<runtime> -NoProfile -ExecutionPolicy Bypass -File <skill>/serve.ps1 -Root <project>/.claude/hexplanet -Port <port>`).
+  Then also replace the `""` between `/*BROWSER_URL*/` and `/*URL_END*/` with `"http://localhost:<port>/"`.
+  (Leave it `""` only if you can't run the server; the button then asks for `/hexplanet browser` instead.)
+- **Browser view** — only when the user asks for it, or there's no `show_widget` (e.g. terminal Claude Code):
+  - **Browser pane:** call `mcp__Claude_Browser__preview_start` with name `hexplanet`. If it reports the server
+    was reused, call `mcp__Claude_Browser__navigate` to `http://localhost:<port>/` so the latest tasks show. If
+    the port is already taken by the server you started for the chat planet, call `preview_start` with
+    `url` `http://localhost:<port>/` instead.
+  - **No browser pane (terminal Claude Code):** if nothing is listening on `<port>` yet, start the server in the
+    background (`<runtime> -NoProfile -ExecutionPolicy Bypass -File <skill>/serve.ps1 -Root <project>/.claude/hexplanet -Port <port>`,
+    run in the background), then tell the user to open `http://localhost:<port>/` in their browser.
 
 ## 5. Reply
 
-One or two short lines: where the planet is open (say if it was just created and how many tasks are done
-out of the total); clicking a blue or red cell copies its prompt to paste into the chat. Mention tasks you updated.
+One or two short lines (the planet itself is above them in the chat): say if it was just created and how many tasks are done
+out of the total; clicking a cell opens its task card below the planet (in the browser view, it copies the prompt).
+Mention tasks you updated.
 Don't commit anything; if asked, `.claude/hexplanet/` can be committed or added to `.gitignore`.
