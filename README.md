@@ -1,41 +1,45 @@
 # hexPlanet
 
-A [Claude Code](https://claude.com/claude-code) skill that turns your project's to-do list into a spinning
-planet of hexagons. Every cell is a task: **green** when it's done, **blue** while it's in progress, **red** when
-it's still to do. Click a blue or red cell and a ready-made prompt for that task is copied, so you can paste it
-straight into Claude.
+A [Claude Code](https://claude.com/claude-code) skill that turns your project's to-do list into a spinning planet
+of hexagons, right in the chat. Every cell is a task, and every unfinished one comes with a ready-made prompt to hand
+back to Claude.
 
-![hexPlanet showing an example project at 60% progress](docs/screenshot.png)
+<p align="center"><img src="docs/planet.gif" alt="A spinning planet of glowing hexagon cells: green for done, blue for in progress, red, orange and plum for to-do tasks by priority" width="480"></p>
 
-## What it does
+Type `/hexplanet` and Claude reads your project (README, plans, TODO notes, git history and the chat), works out
+what's done and what's left, and shows it as a planet:
 
-Type `/hexplanet` in Claude Code.
+- 🟩 **green**: done
+- 🟦 **blue**: in progress
+- 🟥 🟧 🟪 **red, orange, plum**: to do, by priority (urgent, normal, low)
+- ⬜ **grey**: tasks you added yourself that don't have a prompt yet
 
-- **First time in a project:** Claude reads the chat and the project (README, plans, TODO notes, recent git
-  history) and works out what's done and what's left. Each open task gets a priority and a prompt you can send
-  as-is. The planet is saved in your project and opened.
-- **Every time after that:** it opens the saved planet, first updating any tasks the chat finished or added.
+## In the chat
 
-On the planet:
+The planet opens inside the conversation, with your tasks laid out underneath as cards. Click a hexagon and its
+card opens with the full prompt; click a card and the planet spins to it.
 
-- **Progress** at the top, counted from done vs. all tasks
-- **Priorities:** urgent tasks pulse bright red, normal ones are orange, low ones are plum
-- **Hover a cell** to see when it was finished (green), when it was started (blue), or its priority (to-do cells)
-- **Category filters** to light up one area at a time (click the lit one again to go back to All)
-- **Task list** beside the planet: click a row to open it (its dates or priority and the full prompt) and spin to
-  its cell, click it again to close it; **Copy** grabs the prompt
-- **+** to add your own task. It starts **grey**; click it (on the planet or in the list) to choose how it gets its prompt:
-  - **Generate prompt** copies a request; paste it into the Claude chat and Claude writes the prompt (and picks a
-    category). The cell turns into a normal to-do by itself a few seconds later.
-  - **Manual prompt** lets you type it yourself.
-- **×** next to any task removes it from the planet for good (click twice to confirm)
-- The page saves these changes straight into `tasks.json`, and picks up changes Claude makes to it without a reload
-- Drag to spin (the surface follows your mouse); the spin slows while you hover over the planet
+<p align="center"><img src="docs/chat-view.png" alt="The planet in the chat with the task cards below it; the urgent task 'Fix crash on save' is open, showing its prompt, priority and buttons" width="600"></p>
+
+- **Start this task** copies the prompt, so you can paste it and get going.
+- **Edit** a prompt or priority, **rename** a task with the pencil, **add** tasks (they appear on the planet at
+  once) or **remove** them (click twice to confirm). These copy a short `/hexplanet` request; paste it into the chat
+  and Claude updates the task list and shows the planet again.
+- **Generate prompt** on a grey task lets Claude write the prompt for you.
+- Hover a cell for its finish or start date or its priority, filter by category, drag to spin, and use the
+  fullscreen icon for a bigger view.
+
+## In the browser
+
+Ask for `/hexplanet browser`, or click the window icon on the chat planet and paste the copied address into any
+browser. The browser page saves your changes to the task list by itself and updates live while Claude works.
+
+<p align="center"><img src="docs/browser-view.png" alt="The browser view: the planet on the left and the task list on the right, with 'Sync between devices' open and its prompt ready to edit" width="760"></p>
 
 ## Install
 
 You need Claude Code and PowerShell (built into Windows; on macOS or Linux install
-[PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell), `pwsh`).
+[PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell)).
 
 Copy the `hexplanet` folder into your personal skills folder, so it works in every project:
 
@@ -49,43 +53,29 @@ git clone https://github.com/Zadereyk0/hexPlanet.git
 cp -r hexPlanet/hexplanet ~/.claude/skills/
 ```
 
-Or copy it into one project's `.claude/skills/` folder to use it only there. Start a new Claude Code session
-and `/hexplanet` is available.
+Start a new Claude Code session and type `/hexplanet`. (To use it in one project only, copy the folder into that
+project's `.claude/skills/` instead.)
 
-## Where it opens
+Where it shows up:
 
-- **In the chat (always, in the desktop app):** Claude shows the planet right in the conversation, with a table
-  of task cards under it, 3 rows at a time. Clicking a hexagon opens its card with the full prompt; clicking a
-  card spins the planet to it, and the pencil next to an open task's name renames it. The fullscreen icon shows it bigger
-  right in the chat; the window icon copies the planet's local address to paste into any browser (Claude starts its small local server). New tasks appear on the planet
-  as soon as you add them. The chat view can't save
-  files, so its buttons (start a task, save a prompt, add or remove a task) copy a `/hexplanet` request (and show it in a box);
-  paste it into the chat and send it, and Claude updates `tasks.json` and shows the planet again.
-- **In the browser (only if you ask, e.g. `/hexplanet browser`):** the built-in browser pane in the desktop app.
-  This view saves changes to `tasks.json` itself and updates live.
-- **Claude Code in a terminal** (no chat view there): Claude starts the small local server and gives you a
-  `http://localhost` link to open in your browser.
+- **Claude Code desktop app:** in the chat. `/hexplanet browser` opens the browser view in the built-in browser pane.
+- **Claude Code in a terminal:** there's no chat view, so Claude starts the browser view and gives you a
+  `http://localhost` link.
 
-The browser page has to come from a local web server (`serve.ps1`) because browsers won't let a page read `tasks.json`
-straight from your disk. The server only listens on `localhost`, so nothing is reachable from other computers.
-It can write exactly one file, `tasks.json`, and only when the request comes from the planet page itself (other
-websites open in your browser can't). The previous version is kept as `tasks.json.bak`.
+## How it works
 
-## What it adds to a project
+The skill keeps everything for a project in `.claude/hexplanet/`:
 
 ```
 your-project/
   .claude/
     hexplanet/
-      index.html    the page (a copy of planet.html, no project data)
-      tasks.json    the task list
-    launch.json     a "hexplanet" entry so the browser pane can start the server
+      tasks.json    the task list (the only file with project content)
+      index.html    the browser page, a copy of planet.html with no project data
 ```
 
-`tasks.json` describes your project's work. Commit it if you're happy to share that, or add
-`.claude/hexplanet/` to `.gitignore` if the project is private.
-
-### tasks.json
+`tasks.json` describes your project's work, so commit it if you're happy to share that, or add `.claude/hexplanet/`
+to `.gitignore` if the project is private.
 
 ```json
 {
@@ -98,16 +88,26 @@ your-project/
 }
 ```
 
-`pri` is 1 (urgent), 2 (normal) or 3 (low). Dates are `YYYY-MM-DD` and optional; `doing` can be left out. A to-do without a `prompt` shows grey. You can edit the file by hand; the open page updates within a few seconds.
-See [`example/tasks.json`](example/tasks.json) for a full example.
+- `pri` is 1 (urgent), 2 (normal) or 3 (low). Dates are `YYYY-MM-DD` and optional.
+- A to-do without a `prompt` shows grey. Tasks you add on the planet are marked `"added": true` and stay grey,
+  with a border in their priority colour once they have a prompt.
+- See [`example/tasks.json`](example/tasks.json) for a full example. You can edit the file by hand.
 
-## Try the page without Claude
+**The chat view** is `widget.html` with your tasks filled in. Chat widgets can't write files, which is why its
+buttons copy requests for Claude.
+
+**The browser view** comes from a tiny local web server (`serve.ps1`), because browsers won't let a page read
+`tasks.json` straight from disk. It only listens on `localhost`, it can write exactly one file (`tasks.json`, keeping
+the previous version as `tasks.json.bak`), and only the planet page itself can ask it to; other websites can't.
+
+## Try it without Claude
 
 ```powershell
+Copy-Item hexplanet/planet.html example/index.html
 powershell -NoProfile -ExecutionPolicy Bypass -File hexplanet/serve.ps1 -Root example -Port 8790
 ```
 
-Copy `hexplanet/planet.html` to `example/index.html` first, then open http://localhost:8790/.
+Then open http://localhost:8790/.
 
 ## License
 
